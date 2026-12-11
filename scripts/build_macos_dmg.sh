@@ -77,6 +77,10 @@ dmg_path="$repo_root/build/macos/HaxShot-${version}-${arch}${dmg_suffix}.dmg"
 
 if [[ $verify_only -eq 0 ]]; then
   echo "== 1/5 构建 ${build_mode} =="
+  # Xcode Run Script 阶段会重置 PATH，提前把当前 shell 解析到的 cargo 传进去。
+  if [[ -z "${CARGO:-}" ]] && command -v cargo >/dev/null 2>&1; then
+    export CARGO="$(command -v cargo)"
+  fi
   "${flutter_cmd[@]}" build macos "--${build_mode}"
 fi
 

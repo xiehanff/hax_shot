@@ -34,10 +34,21 @@ resolve_cargo() {
     echo "${CARGO}"
     return 0
   fi
+  if [[ -n "${CARGO_HOME:-}" && -x "${CARGO_HOME}/bin/cargo" ]]; then
+    echo "${CARGO_HOME}/bin/cargo"
+    return 0
+  fi
+  local from_path
+  if from_path="$(command -v cargo 2>/dev/null)" && [[ -x "${from_path}" ]]; then
+    echo "${from_path}"
+    return 0
+  fi
   local candidate
   for candidate in \
     "${HOME}/.cargo/bin/cargo" \
+    /opt/homebrew/opt/rustup/bin/cargo \
     /opt/homebrew/bin/cargo \
+    /usr/local/opt/rustup/bin/cargo \
     /usr/local/bin/cargo; do
     if [[ -x "${candidate}" ]]; then
       echo "${candidate}"

@@ -135,7 +135,7 @@ jobs:
       # 本地手动跑的命令和两个硬约束（先 --config-only、必须 Debug 配置、先 pkill -x
       # HaxShot）记在 docs/development-guide.md 的「窗口圆角」一节。
       - name: Build macOS release bundle
-        run: flutter build macos --release
+        run: CARGO="$(command -v cargo)" flutter build macos --release
 
   # Windows 侧的 PR 级门禁：Windows 编得过 + bundle 是完整的。
   #
