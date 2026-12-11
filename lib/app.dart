@@ -278,6 +278,9 @@ class _TrayHostPageState extends State<TrayHostPage>
   bool _showPermissionGuide = false;
   String? _permissionGuideMessage;
 
+  /// 设置页停在哪个分页：托盘菜单进「通用」，欢迎页的「配置 API Key」进「AI 功能」。
+  SettingsTab _settingsTab = SettingsTab.general;
+
   /// 首次启动的欢迎页：托盘/菜单栏应用启动后屏幕上什么都不出现，
   /// 新用户很容易以为没启动（hax_pick 用一次性标记做同样的提示）。
   bool _showFirstRunGuide = false;
@@ -493,7 +496,7 @@ class _TrayHostPageState extends State<TrayHostPage>
           ),
           MenuItem(
             key: 'debug_shortcut_settings',
-            label: '调试：快捷键设置',
+            label: '调试：设置',
             onClick: (_) => unawaited(_openShortcutSettings()),
           ),
           MenuItem(
@@ -613,8 +616,11 @@ class _TrayHostPageState extends State<TrayHostPage>
           ? ''
           : bindingDisplayLabel(binding);
       _showFirstRunGuide = true;
+      _showShortcutSettings = false;
+      _showPermissionGuide = false;
     });
-    await windowManager.setSize(const Size(560, 460));
+    // 精简版开场布局：520×520 在三平台都能一屏放满且不裁底。
+    await windowManager.setSize(const Size(520, 520));
     await windowManager.center();
     await showWindow();
     await windowManager.focus();
@@ -627,7 +633,8 @@ class _TrayHostPageState extends State<TrayHostPage>
 
   Future<void> _openSettingsFromFirstRunGuide() async {
     if (mounted) setState(() => _showFirstRunGuide = false);
-    await _openShortcutSettings();
+    // 欢迎页的主按钮是「配置 API Key」：直接落到设置的「AI 功能」页。
+    await _openShortcutSettings(tab: SettingsTab.ai);
   }
 
   Future<void> _startCapture({
@@ -686,6 +693,7 @@ class _TrayHostPageState extends State<TrayHostPage>
     setState(() {
       _showPermissionGuide = true;
       _showShortcutSettings = false;
+      _showFirstRunGuide = false;
       _permissionGuideMessage = null;
     });
     // 和捕获进程的窗口尺寸保持一致（见 lib/main.dart）：授权引导要一屏放得下。
@@ -721,15 +729,19 @@ class _TrayHostPageState extends State<TrayHostPage>
     await windowManager.hide();
   }
 
-  Future<void> _openShortcutSettings() async {
+  Future<void> _openShortcutSettings({
+    SettingsTab tab = SettingsTab.general,
+  }) async {
     if (!mounted) return;
-    setState(() => _showShortcutSettings = true);
-    // 设置页是 AppBar(56) + 列表(实测约 547 逻辑像素)：三张卡片加录制按钮，
-    // 520x400 会在客户区底部把「开机自启动」卡片和按钮裁掉（Windows 上还会因为
-    // 隐藏标题栏各边内缩 8~9 像素而更明显）。页面本身是 Center + shrinkWrap 布局，
-    // 本来就按“窗口比内容高”设计，所以给足高度；改内容后请按测量方法重新量一次
-    // （见 docs/development-guide.md 的 Windows 窗口尺寸一节）。
-    await windowManager.setSize(const Size(520, 620));
+    setState(() {
+      _settingsTab = tab;
+      _showShortcutSettings = true;
+      _showFirstRunGuide = false;
+      _showPermissionGuide = false;
+    });
+    // 设置页改用紧凑分段顶栏(56) + 两张合并卡片：「通用」与「AI 功能」都能在
+    // 500×460 内完整展示（含 Windows 隐藏标题栏的内缩余量）。
+    await windowManager.setSize(const Size(500, 460));
     await windowManager.center();
     await showWindow();
     await windowManager.focus();
@@ -837,7 +849,10 @@ class _TrayHostPageState extends State<TrayHostPage>
       );
     }
     if (_showShortcutSettings) {
-      return ShortcutSettingsPage(onClose: _closeShortcutSettings);
+      return ShortcutSettingsPage(
+        onClose: _closeShortcutSettings,
+        initialTab: _settingsTab,
+      );
     }
     return const SizedBox.shrink();
   }

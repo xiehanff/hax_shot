@@ -37,13 +37,18 @@ HaxShot 是一个 **tray-only** 应用：普通进程没有主应用窗口，只
 退出
 ```
 
-**首次启动**会弹一次欢迎窗口（`lib/features/onboarding/first_run_guide.dart`，560×460）：
+**首次启动**会弹一次欢迎窗口（`lib/features/onboarding/first_run_guide.dart`，520×520）：
 托盘/菜单栏应用启动后屏幕上什么都不出现，新用户会以为没启动；欢迎页说明图标在哪、
-快捷键是什么、首次截图会要屏幕录制权限。标记存在 shared_preferences 的
+快捷键是什么、首次截图会要屏幕录制权限，以及 AI 功能要先填 DeepSeek API Key
+（主按钮「配置 API Key」直达设置的「AI 功能」页，见 §10）。标记存在 shared_preferences 的
 `hax_shot.onboarding_seen`（`FirstRunOnboarding`，按 hax_pick 的做法在**展示时**就写入，
 避免用户刚看到就退出后每次启动都弹）。托盘菜单先建好再弹欢迎页，这样欢迎页失败也不影响入口。
 
-“设置”会临时显示一个设置窗口，而不是打开外部控制中心。设置窗口展示当前 GNOME 快捷键，右侧 `×` 清空快捷键，点击“录制新的快捷键”后聚焦键盘录制区域；按下带修饰键的组合键后立即写回 GNOME GSettings，按 `Esc` 取消录制。设置页还提供基于 XDG autostart 的“开机自启动”开关。关闭设置窗口后，宿主仍回到纯托盘状态。
+“设置”会临时显示一个设置窗口，而不是打开外部控制中心。设置窗口与欢迎页共用 `panel_chrome.dart` 视觉（顶部可拖拽分段栏 + 统一描边卡片），展示当前快捷键键帽，点击“录制”后聚焦键盘录制区域，按下带修饰键的组合键立即保存，按 `Esc` 取消录制；未录制时在「通用」页按 `Esc` 可关闭窗口。关闭设置窗口后，宿主仍回到纯托盘状态。
+
+设置页分「通用」「AI 功能」两页（`ShortcutSettingsPage`，窗口 500×460）：「通用」是快捷键与
+开机自启动；「AI 功能」填 DeepSeek API Key，可以先「测试连接」再保存，和 AI 面板里的设置
+共用同一张 `ApiKeyCard`（入口与行为见 §10）。
 
 截图流程是：
 
@@ -79,7 +84,7 @@ Alt+Shift+Z / 托盘“立即截屏”
 | `lib/features/app/single_instance_guard.dart` | 托盘宿主单实例保护 | 只在宿主进程用；判定存活必须同时看 PID 和 command name（PID 会被复用）；拿不到锁文件时不能阻止启动 |
 | `lib/hax_colors.dart` | 主题色 `#8FAEC9`（灰蓝）和 `haxAccentTheme()` | 应用内不用姜黄；`haxAccentTheme()` 只包在设置页外层（欢迎页/授权引导改用 `panel_chrome.dart` 的按钮样式）；改色值要同步 `lib/app.dart` 的 `seedColor` |
 | `lib/features/window/panel_chrome.dart` | 欢迎页 / 授权引导共用的面板视觉（`PanelColors` / `PanelText` / `PanelButtons` / `PanelHeader` / `PanelCard` / `PanelNote`） | 新加这类“临时小窗口”直接用它，别在页面里另写一套字号和圆角；`PanelHeader` 整条可拖，标题必须套 `IgnorePointer` |
-| `lib/features/settings/shortcut_settings_page.dart` | 快捷键录制、开机自启动开关 | 快捷键通过 `gsettings` 写入，启动项通过 `AutostartService` 写入当前用户 XDG 配置 |
+| `lib/features/settings/shortcut_settings_page.dart` | 快捷键录制、开机自启动开关、DeepSeek API Key（「AI 功能」页） | 快捷键通过 `gsettings` 写入，启动项通过 `AutostartService` 写入当前用户 XDG 配置 |
 | `lib/features/capture/capture_page.dart` | 冻结图加载、框选、保存、复制 | `_capture()` 完成前不要显示捕获窗口；保存/复制使用同一份裁剪逻辑 |
 | `lib/features/capture/capture_toolbar.dart` | 磨砂玻璃工具条、HugeIcons 图标和标注工具 | 保持全圆角胶囊、纯白图标、BackdropFilter；**不要边框**，悬浮感靠最外层 Container 上两层向下的阴影（blur 28/offset 0,14 + blur 8/offset 0,3），阴影必须画在没有祖先 ClipRRect 的那一层，否则会被裁掉；矩形/箭头/文字工具通过 callback 切换，颜色由 CapturePage 持有并用于预览和最终 PNG |
 | `lib/features/capture/screenshot_canvas.dart` | 图片适配、遮罩、选区和矩形/箭头/文字绘制、point→pixel 映射 | `ScreenshotLayout` 的坐标是 Flutter logical pixels，最终裁剪和标注导出是物理像素 |
@@ -1005,7 +1010,7 @@ Snapzy、better-shot、flameshot 都是这个架构），属于独立的一步�
 
 ```text
 调试：欢迎页          FirstRunGuide（不写“已看过”标记，每次都能重看）
-调试：快捷键设置      ShortcutSettingsPage
+调试：设置              ShortcutSettingsPage（通用 / AI 功能）
 调试：权限引导        CapturePermissionGuide（不影响真实权限状态）
 调试：截图浮层        HaxShot --capture（和“立即截屏”同一条路径）
 调试：AI 对话窗口      HaxShot --capture --debug-ai
@@ -1402,23 +1407,53 @@ lib/features/ai/
 
 AI 窗口是截图子进程中的普通页面，不新增第二个原生窗口。标题栏支持拖动，右上角关闭按钮结束当前截图进程。API Key 保存到 `shared_preferences`，key 为 `hax_shot.deepseek_api_key`。
 
-### 欢迎页 / 授权引导的面板视觉
+#### API Key 的入口与测试连接
 
-`lib/features/window/panel_chrome.dart` 是这两个“临时小窗口”的共用视觉层（首次欢迎页
-`first_run_guide.dart`、授权引导 `capture_permission_guide.dart`）：
+API Key 以前只能在 AI 面板里配，首次使用根本发现不了。现在有三个入口，后两个共用同一张
+`ApiKeyCard`（`lib/features/ai/views/widgets/ai_sidebar_settings.dart`）：
 
 ```text
-窗口尺寸   欢迎页 560×460（居中开场版式刚好铺满）
+首次启动欢迎页        卡片第三行说明「AI 功能需要 DeepSeek API Key」，
+                      主按钮「配置 API Key」→ 设置的「AI 功能」页（SettingsTab.ai）
+托盘「设置 → AI 功能」 托盘宿主进程：直接读写 HaxAiSettingsStore，
+                      偏好读写各带 2 秒超时（宿主常驻，坏掉的偏好域不能把它卡住）
+AI 面板的设置按钮      截图子进程：经 HaxAiController 更新服务状态
+```
+
+`ApiKeyCard` 的两条约束：
+
+- **保存成功用 toast**（`SnackBar`，floating）。保存失败不弹 toast，原因显示在按钮下方；
+- **「测试连接」调 `DeepSeekConnectivity.probe()`**（`lib/features/ai/services/deepseek_connectivity.dart`）：
+  走和真实对话相同的 `DeepSeekBackend`（同端点、同模型）发一条 `ping`（`maxOutputTokens: 1`），
+  收到第一个流事件就算通，随即关闭 `http.Client` 并取消订阅，所以 token 消耗可以忽略；
+  20 秒没等到按超时处理。不要改成只打 `/models`——那证明不了「这个 Key 能用这个模型」。
+  结果显示在按钮下方（成功翡翠绿写耗时、失败偏红写原因，原因可能较长所以不用 toast），
+  输入框一有变化就清掉（并递增代数避免旧请求结果回写）。
+
+测试用的是**输入框当前的值**，可以先测再保存。`probe` 显式创建独立 `http.Client` 并在
+`finally` 先 `close()` 再取消 `StreamIterator`，避免 `async*` 生成器卡在 60s `send()` 时
+阻塞 20s 超时路径或在常驻托盘宿主里残留挂起连接。
+
+### 欢迎页 / 设置页 / 授权引导的面板视觉
+
+`lib/features/window/panel_chrome.dart` 是托盘宿主与捕获进程“临时小窗口”的共用视觉层
+（首次欢迎页 `first_run_guide.dart`、设置页 `shortcut_settings_page.dart`、
+授权引导 `capture_permission_guide.dart`）：
+
+```text
+窗口尺寸   欢迎页 520×520（精简居中开场版式，三平台一屏放满）
+           设置页 500×460（顶部可拖分段栏 + 两张合并卡片）
            授权引导 560×480（内容实测 474pt，400 高会把底部“重置授权记录”说明藏到滚动区外）
-           两个尺寸分别在 lib/app.dart 的 _showFirstRunGuide / _openPermissionGuide，
+           尺寸分别在 lib/app.dart 的 _presentFirstRunGuide / _openShortcutSettings / _openPermissionGuide，
            以及 lib/main.dart 的捕获模式 WindowOptions 里，改一处要同步另一处
-底色       PanelColors.bg = #101418       卡片 PanelColors.card = #171C22 + 1px 描边
-强调色     PanelColors.accent = haxAccent（灰蓝），实心主按钮 / 图标徽标 / 提示条
+底色       PanelColors.bg = #0F1318 + 顶部柔和灰蓝环境光（PanelAmbientBackdrop）
+           卡片 PanelColors.card = #161B22 + 1px 描边（#242C36）
+强调色     PanelColors.accent = haxAccent（灰蓝），成功态 haxSuccess（#6BC99A）
 顶部条     PanelHeader：整条 DragToMoveArea 可拖；传 icon/title 是“徽标 + 标题”头部，
-           不传就是只留拖拽区 + 关闭（欢迎页的居中开场就是这个）
-卡片       PanelCard（圆角 14 + 描边）/ PanelFactRow / PanelDivider
+           传 center 可放居中分段切换器（设置页），不传就是只留拖拽区 + 关闭（欢迎页）
+卡片       PanelCard（圆角 14 + 描边）/ PanelFactRow / PanelDivider / PanelShortcutKeys / PanelStatusPill
 提示条     PanelNote：muted（终端说明）/ accent（状态）/ danger（错误）
-开场版式   欢迎页：居中 56px 徽标 + 20px 标题 + 说明 + 卡片 + 居中按钮（填满 460）
+开场版式   欢迎页：居中应用图标徽标 + 标题 + 单行说明 + 卡片（带等宽键帽）+ 底部双按钮
 ```
 
 三个约束别碰：

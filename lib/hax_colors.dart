@@ -26,6 +26,17 @@ const Color haxAccentBright = Color(0xFF9DBBD6);
 /// （例如截图工具栏那圈 2px 玻璃边：原来是紫 `#71488B` → 靛 `#5F3AA8`）。
 const Color haxAccentDeep = Color(0xFF5B7C99);
 
+/// 深色底上的成功 / 正常态颜色 `#6BC99A`（柔和翡翠绿，与灰蓝强调色协调）。
+///
+/// 同样只有这一份：`PanelColors.success` 与 `HaxAiColors.success` 都引用它。
+const Color haxSuccess = Color(0xFF6BC99A);
+
+/// 深色底上的错误 / 危险色 `#FF9A8F`。
+///
+/// 同样只有这一份：托盘小窗口的 `PanelColors.danger` 和 AI 面板的
+/// `HaxAiColors.danger` 都引用它（API Key 测试连接、保存失败的结果行用它）。
+const Color haxDanger = Color(0xFFFF9A8F);
+
 /// 把主题色套到一个页面。
 ///
 /// 规则很简单：**只有实心按钮（`FilledButton`）是灰蓝**，其他文字一律中性色。

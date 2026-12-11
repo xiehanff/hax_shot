@@ -11,8 +11,8 @@ void main() {
         theme: ThemeData(brightness: Brightness.dark, useMaterial3: true),
         home: Center(
           child: SizedBox(
-            width: 560,
-            height: 400,
+            width: 520,
+            height: 520,
             child: FirstRunGuide(
               shortcutLabel: shortcutLabel,
               onOpenSettings: () {},
@@ -24,7 +24,7 @@ void main() {
     );
   }
 
-  testWidgets('欢迎页说明图标位置、快捷键和首次授权', (tester) async {
+  testWidgets('欢迎页说明图标位置、快捷键、首次授权，并引导配置 API Key', (tester) async {
     await pumpGuide(tester);
 
     // 只有 macOS 会提屏幕录制授权（Windows / Linux 提权限只会让人去找一个不存在的开关），
@@ -34,15 +34,19 @@ void main() {
         : '按下快捷键即可开始截图';
 
     expect(find.text('HaxShot 已在后台运行'), findsOneWidget);
-    expect(find.textContaining('截图快捷键：⌥+Z'), findsOneWidget);
+    expect(find.text('截图快捷键'), findsOneWidget);
+    expect(find.text('⌥'), findsOneWidget);
+    expect(find.text('Z'), findsOneWidget);
     expect(find.textContaining(expectedShortcutDetail), findsOneWidget);
-    expect(find.text('打开设置'), findsOneWidget);
+    // AI 功能是第一次用最容易漏配的一项：欢迎页必须明说，主按钮直达配置入口。
+    expect(find.text('AI 功能需要 DeepSeek API Key'), findsOneWidget);
+    expect(find.text('配置 API Key'), findsOneWidget);
     expect(find.text('知道了'), findsOneWidget);
   });
 
   testWidgets('没设置快捷键时显示未设置，而不是空白', (tester) async {
     await pumpGuide(tester, shortcutLabel: '');
-    expect(find.textContaining('截图快捷键：未设置'), findsOneWidget);
+    expect(find.text('未设置'), findsOneWidget);
   });
 
   testWidgets('关闭按钮在标题栏右上角', (tester) async {

@@ -5,15 +5,42 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../hax_colors.dart';
+import '../ai/services/hax_ai_settings_store.dart';
+import '../ai/views/widgets/ai_sidebar_settings.dart';
+import '../window/panel_chrome.dart';
+import '../window/rounded_window.dart';
 import 'autostart_service.dart';
 import 'shortcut_registration.dart';
 import 'shortcut_service.dart';
-import '../window/rounded_window.dart';
 
+/// 设置页的分页。
+enum SettingsTab {
+  /// 快捷键与开机自启动。
+  general('通用'),
+
+  /// DeepSeek API Key。
+  ai('AI 功能');
+
+  const SettingsTab(this.label);
+
+  final String label;
+}
+
+/// 托盘宿主按需显示的设置窗口：分「通用」「AI 功能」两页。
+///
+/// 与欢迎页、授权引导共用 `window/panel_chrome.dart` 视觉语言：顶部条整条可拖，
+/// 中间是分段切换器，下方是统一描边卡片。
 class ShortcutSettingsPage extends StatefulWidget {
-  const ShortcutSettingsPage({required this.onClose, super.key});
+  const ShortcutSettingsPage({
+    required this.onClose,
+    this.initialTab = SettingsTab.general,
+    super.key,
+  });
 
   final VoidCallback onClose;
+
+  /// 打开时停在哪一页；欢迎页的「配置 API Key」直接落到 AI 页。
+  final SettingsTab initialTab;
 
   @override
   State<ShortcutSettingsPage> createState() => _ShortcutSettingsPageState();
@@ -22,6 +49,7 @@ class ShortcutSettingsPage extends StatefulWidget {
 class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   final FocusNode _recordFocusNode = FocusNode(debugLabel: 'shortcut-recorder');
 
+  late SettingsTab _activeTab;
   String? _binding;
   bool _loading = true;
   bool _recording = false;
@@ -30,18 +58,56 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   bool _autoLaunchLoading = true;
   bool _autoLaunchSaving = false;
   String? _message;
+  bool _messageIsError = false;
+
+  final HaxAiSettingsStore _aiSettingsStore = HaxAiSettingsStore();
+  final TextEditingController _apiKeyController = TextEditingController();
+
+  /// 偏好读写上限：坏掉的偏好层会让 SharedPreferences 永远不返回（原因见
+  /// docs/development-guide.md 6.6），托盘宿主常驻，设置页不能因此一直卡着。
+  static const _preferenceTimeout = Duration(seconds: 2);
 
   @override
   void initState() {
     super.initState();
+    _activeTab = widget.initialTab;
     unawaited(_loadBinding());
     unawaited(_loadAutoLaunch());
+    unawaited(_loadApiKey());
   }
 
   @override
   void dispose() {
     _recordFocusNode.dispose();
+    _apiKeyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadApiKey() async {
+    try {
+      final String apiKey = await _aiSettingsStore.loadApiKey().timeout(
+        _preferenceTimeout,
+      );
+      if (!mounted) return;
+      // 用户在异步加载完成前若已手动输入，不要覆盖用户输入。
+      if (_apiKeyController.text.isEmpty) {
+        _apiKeyController.text = apiKey;
+      }
+    } on Object catch (error) {
+      // 读不到就当还没配置：输入框留空，用户重新填一次即可。
+      debugPrint('读取 DeepSeek API Key 失败：$error');
+    }
+  }
+
+  /// [ApiKeyCard] 的保存回调；失败（含超时）抛出去，原因由卡片显示。
+  Future<void> _saveApiKey() async {
+    try {
+      await _aiSettingsStore
+          .saveApiKey(_apiKeyController.text)
+          .timeout(_preferenceTimeout);
+    } on TimeoutException {
+      throw StateError('偏好设置 ${_preferenceTimeout.inSeconds} 秒内没有响应');
+    }
   }
 
   Future<void> _loadBinding() async {
@@ -57,6 +123,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
       setState(() {
         _loading = false;
         _message = '读取快捷键失败：$error';
+        _messageIsError = true;
       });
     }
   }
@@ -74,6 +141,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
       setState(() {
         _autoLaunchLoading = false;
         _message = '读取开机自启动状态失败：$error';
+        _messageIsError = true;
       });
     }
   }
@@ -84,7 +152,8 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     setState(() {
       _autoLaunch = enabled;
       _autoLaunchSaving = true;
-      _message = enabled ? '正在启用开机自启动…' : '正在关闭开机自启动…';
+      _message = null;
+      _messageIsError = false;
     });
 
     try {
@@ -93,6 +162,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
       setState(() {
         _autoLaunchSaving = false;
         _message = enabled ? '已启用开机自启动' : '已关闭开机自启动';
+        _messageIsError = false;
       });
     } on Object catch (error) {
       if (!mounted) return;
@@ -100,15 +170,19 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
         _autoLaunch = previous;
         _autoLaunchSaving = false;
         _message = '设置开机自启动失败：$error';
+        _messageIsError = true;
       });
     }
   }
 
-  /// 状态卡的说明文案。
+  /// 快捷键卡片底部的状态说明。
   ///
   /// 「配置里存着什么」和「系统现在响应什么」可能不是同一个组合（例如注册成功但
   /// 偏好没写成功），这时必须把真正生效的那个组合写出来，不能只显示配置值。
-  String _statusSubtitle() {
+  String _shortcutHelperText(ShortcutRegistrationStatus status) {
+    if (_recording) {
+      return '请按下新的组合键（如 $_exampleShortcut），按 Esc 取消。';
+    }
     final active = shortcutService.activeBinding;
     final configured = shortcutService.configuredBinding;
     if (active != null && configured != null && active != configured) {
@@ -116,21 +190,19 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
           '配置里存的是 ${bindingDisplayLabel(configured)}';
     }
     if (active != null && configured == null) {
-      // Windows 首次启动是“注册了默认值但没写偏好”（§24.3）：屏幕上真的响应的就是
-      // active 那个组合，只写一句状态会让用户以为快捷键没生效。
-      return '系统当前响应 ${bindingDisplayLabel(active)}（内置默认值，还没保存到配置）';
+      // Windows 首次启动是“注册了默认值但没写偏好”（§24.3）。
+      return '当前使用内置默认值 ${bindingDisplayLabel(active)}，重新录制后将写入配置。';
     }
-    if (Platform.isMacOS) {
-      return '当前注册状态（Carbon 是否接受了这个组合；'
-          '失败时会带 OSStatus 记进诊断日志）';
+    if (status == ShortcutRegistrationStatus.failed) {
+      if (Platform.isMacOS) {
+        return '系统未接受该组合（可能与其他应用冲突，OSStatus 已写入诊断日志）。';
+      }
+      if (Platform.isWindows) {
+        return '系统未接受该组合（可能与其他应用冲突，Win32 错误码已写入诊断日志）。';
+      }
+      return '快捷键注册失败，请尝试更换其他组合。';
     }
-    if (Platform.isWindows) {
-      // Windows 不写 OSStatus：它的原生错误码是 GetLastError()，文案不要拿
-      // macOS 的说法套用户（§27）。
-      return '当前注册状态（Windows 是否接受了这个组合；'
-          '失败时会带 Win32 错误码记进诊断日志）';
-    }
-    return '当前注册状态';
+    return '按下快捷键即可启动全屏框选。';
   }
 
   String get _modifierHint {
@@ -140,24 +212,33 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   }
 
   /// 自启动开关的说明文案（§36.2）。
-  ///
-  /// Windows 只能写 HKCU Run（§32.1）；系统“启动”页里的禁用开关存在
-  /// `StartupApproved`，应用**不去改**它，所以只能提示用户去任务管理器恢复（§32.3）。
   String get _autostartSubtitle {
-    if (Platform.isMacOS) return '登录后自动显示菜单栏图标';
+    if (Platform.isMacOS) return '登录后自动在菜单栏运行';
     if (Platform.isWindows) {
-      return '登录 Windows 后自动启动 HaxShot'
-          '（若系统启动项被禁用，需到任务管理器的“启动”页恢复）';
+      return '登录 Windows 后自动启动（如被系统禁用，请在任务管理器“启动”页恢复）';
     }
-    return '登录 GNOME 后自动显示托盘图标';
+    return '登录 GNOME 后自动在托盘运行';
   }
 
   String get _exampleShortcut => Platform.isMacOS ? '⌘+⇧+Z' : 'Alt+Shift+Z';
 
+  void _selectTab(SettingsTab tab) {
+    if (_activeTab == tab) return;
+    setState(() {
+      _activeTab = tab;
+      if (tab != SettingsTab.general && _recording) {
+        _recording = false;
+        _message = null;
+        _messageIsError = false;
+      }
+    });
+  }
+
   void _startRecording() {
     setState(() {
       _recording = true;
-      _message = '请按下新的快捷键（至少包含一个修饰键）';
+      _message = null;
+      _messageIsError = false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _recordFocusNode.requestFocus();
@@ -168,15 +249,26 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     setState(() {
       _recording = false;
       _message = null;
+      _messageIsError = false;
     });
   }
 
   KeyEventResult _onShortcutKeyEvent(KeyEvent event) {
-    if (!_recording || _saving) {
+    if (event is! KeyDownEvent) {
+      return _recording ? KeyEventResult.handled : KeyEventResult.ignored;
+    }
+
+    if (!_recording) {
+      // 未处于录制状态时，按 Esc 关闭设置窗口（文本输入框聚焦时不拦截）。
+      if (event.logicalKey == LogicalKeyboardKey.escape &&
+          _activeTab == SettingsTab.general) {
+        widget.onClose();
+        return KeyEventResult.handled;
+      }
       return KeyEventResult.ignored;
     }
 
-    if (event is! KeyDownEvent) {
+    if (_saving) {
       return KeyEventResult.handled;
     }
 
@@ -187,13 +279,19 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
 
     final keyName = _bindingKeyName(event.logicalKey);
     if (keyName == null) {
-      setState(() => _message = '这个按键不能作为快捷键主体，请再按一次');
+      setState(() {
+        _message = '这个按键不能作为快捷键主体，请再按一次';
+        _messageIsError = true;
+      });
       return KeyEventResult.handled;
     }
 
     final modifiers = _pressedModifiers();
     if (modifiers.isEmpty) {
-      setState(() => _message = '快捷键至少需要一个修饰键，例如 $_modifierHint');
+      setState(() {
+        _message = '快捷键至少需要一个修饰键，例如 $_modifierHint';
+        _messageIsError = true;
+      });
       return KeyEventResult.handled;
     }
 
@@ -206,20 +304,15 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   }
 
   /// 设置页显示的“当前快捷键”。
-  ///
-  /// 优先用偏好里的值；偏好里没有时回退到**系统现在真的注册着的**那个组合——
-  /// Windows 首次启动只注册默认值、不写偏好（§24.3），只显示偏好会让用户看到
-  /// “未设置”而实际按下 Alt+Shift+Z 能截图，也让他没法把默认值删掉。
   String? get _displayBinding => _binding ?? shortcutService.activeBinding;
 
   Future<void> _saveBinding(String binding, String label) async {
     setState(() {
       _saving = true;
       _message = '正在保存：$label';
+      _messageIsError = false;
     });
 
-    // 改绑是事务：注册失败时服务会尝试回滚旧绑定，这里必须按结果区分文案，
-    // 不能“写进偏好设置”就报“已设置”。
     final result = await shortcutService.saveBinding(binding);
     if (!mounted) return;
     switch (result) {
@@ -228,10 +321,10 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
           _binding = binding;
           _recording = false;
           _saving = false;
-          // 注册成功不等于配置已保存：偏好写失败时本次可用，但重启会回到旧值。
           _message = persisted
-              ? '已设置为 $label'
+              ? '已将快捷键更新为 $label'
               : '已设置为 $label（本次已生效，但没能保存，重启后会恢复原快捷键）';
+          _messageIsError = !persisted;
         });
       case ShortcutActivationFailure(
         :final error,
@@ -241,6 +334,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
         setState(() {
           _recording = false;
           _saving = false;
+          _messageIsError = true;
           if (rollbackFailed) {
             _message = '新快捷键注册失败，原快捷键也未能恢复，全局快捷键当前不可用：$error';
           } else if (restoredBinding != null) {
@@ -258,22 +352,23 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     if (_saving || _displayBinding == null) return;
     setState(() {
       _saving = true;
-      _message = '正在删除快捷键…';
+      _message = '正在清除快捷键…';
+      _messageIsError = false;
     });
 
-    // clearBinding 返回 false 表示“没删掉”（注销失败或配置没写成功），
-    // 这时不能显示“已删除”——系统里可能还留着这个组合。
     final cleared = await shortcutService.clearBinding();
     if (!mounted) return;
     setState(() {
       _saving = false;
       if (cleared) {
         _binding = null;
-        _message = '快捷键已删除';
+        _message = '快捷键已清除';
+        _messageIsError = false;
       } else {
         _message =
-            '删除快捷键失败：'
+            '清除快捷键失败：'
             '${shortcutService.lastError ?? '系统没有释放这个组合'}';
+        _messageIsError = true;
       }
     });
   }
@@ -365,8 +460,6 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    // 只有按钮用主题的灰蓝（见 lib/hax_colors.dart）：覆盖 colorScheme.primary
-    // 就够了，其余文字/底色保持主题中性色。
     final accented = haxAccentTheme(Theme.of(context));
     return Theme(
       data: accented,
@@ -375,141 +468,373 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
         onKeyEvent: _onShortcutKeyEvent,
         child: RoundedWindow(
           child: Scaffold(
-            appBar: AppBar(
-              // 关闭按钮统一放右上角，和授权引导页/欢迎页保持一致。
-              automaticallyImplyLeading: false,
-              title: const Text('快捷键设置'),
-              actions: [
-                IconButton(
-                  tooltip: '关闭',
-                  onPressed: widget.onClose,
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            backgroundColor: PanelColors.bg,
+            body: PanelAmbientBackdrop(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  PanelHeader(
+                    height: 56,
+                    title: '设置',
+                    center: _SettingsSegmentedControl(
+                      activeTab: _activeTab,
+                      onChanged: _selectTab,
+                    ),
+                    onClose: widget.onClose,
+                  ),
+                  const SizedBox(
+                    height: 1,
+                    child: ColoredBox(color: PanelColors.hairline),
+                  ),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 160),
+                      switchInCurve: Curves.easeOut,
+                      switchOutCurve: Curves.easeIn,
+                      child: _activeTab == SettingsTab.general
+                          ? _buildGeneralTab()
+                          : _buildAiTab(),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            body: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: ListView(
-                  padding: const EdgeInsets.all(32),
-                  shrinkWrap: true,
-                  children: [
-                    Text(
-                      '截图快捷键',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '按下快捷键后，HaxShot 会启动全屏框选。',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 24),
-                    Card(
-                      child: ListTile(
-                        onTap: _loading || _saving
-                            ? null
-                            : _recording
-                            ? _cancelRecording
-                            : _startRecording,
-                        leading: const Icon(Icons.keyboard_alt_outlined),
-                        title: Text(
-                          _loading
-                              ? '读取中…'
-                              : _displayBinding == null
-                              ? '未设置'
-                              : bindingDisplayLabel(_displayBinding!),
-                        ),
-                        subtitle: const Text('当前快捷键'),
-                        trailing: _displayBinding == null
-                            ? null
-                            : IconButton(
-                                tooltip: '删除快捷键',
-                                onPressed: _saving ? null : _deleteBinding,
-                                icon: const Icon(Icons.close),
-                              ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    // 「配置了什么」和「当前是否真的注册上了」必须分开显示：macOS 上
-                    // 读取配置成功不等于 Carbon 真的记住了这个组合。
-                    ValueListenableBuilder<ShortcutRegistrationStatus>(
-                      valueListenable: shortcutService.registrationStatus,
-                      builder: (context, status, _) {
-                        final bool active =
-                            status == ShortcutRegistrationStatus.active;
-                        return Card(
-                          child: ListTile(
-                            leading: Icon(
-                              active
-                                  ? Icons.check_circle_outline
-                                  : Icons.error_outline,
-                            ),
-                            title: Text(shortcutStatusLabel(status)),
-                            subtitle: Text(_statusSubtitle()),
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton.icon(
-                      onPressed: _loading || _saving
-                          ? null
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 「通用」页：截图快捷键与开机自启动。
+  Widget _buildGeneralTab() {
+    return SingleChildScrollView(
+      key: const ValueKey<SettingsTab>(SettingsTab.general),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _buildShortcutCard(),
+          const SizedBox(height: 12),
+          _buildAutostartCard(),
+          if (_message != null) ...<Widget>[
+            const SizedBox(height: 12),
+            PanelNote(
+              icon: _messageIsError
+                  ? Icons.error_outline
+                  : Icons.check_circle_outline,
+              tone: _messageIsError
+                  ? PanelNoteTone.danger
+                  : PanelNoteTone.accent,
+              text: _message!,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildShortcutCard() {
+    return ValueListenableBuilder<ShortcutRegistrationStatus>(
+      valueListenable: shortcutService.registrationStatus,
+      builder: (context, status, _) {
+        final PanelStatusTone pillTone = switch (status) {
+          ShortcutRegistrationStatus.active => PanelStatusTone.success,
+          ShortcutRegistrationStatus.failed => PanelStatusTone.danger,
+          _ => PanelStatusTone.muted,
+        };
+        final String? binding = _displayBinding;
+        final String? displayLabel = binding == null
+            ? null
+            : bindingDisplayLabel(binding);
+
+        return PanelCard(
+          padding: const EdgeInsets.all(15),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const PanelIconBadge(
+                    icon: Icons.keyboard_alt_outlined,
+                    size: 30,
+                    iconSize: 15,
+                  ),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text('截图快捷键', style: PanelText.sectionTitle),
+                  ),
+                  PanelStatusPill(
+                    label: shortcutStatusLabel(status),
+                    tone: pillTone,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 13),
+              // 快捷键凹槽：展示当前键帽或进入录制态。
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: PanelColors.surfaceInset,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(
+                    color: _recording
+                        ? PanelColors.accent
+                        : PanelColors.cardBorder,
+                    width: _recording ? 1.2 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: _loading
+                          ? const Text('读取中…', style: PanelText.body)
                           : _recording
-                          ? _cancelRecording
-                          : _startRecording,
-                      icon: Icon(
-                        _recording
-                            ? Icons.stop_circle_outlined
-                            : Icons.fiber_manual_record,
-                      ),
-                      label: Text(_recording ? '取消录制' : '录制新的快捷键'),
+                          ? Row(
+                              children: <Widget>[
+                                Container(
+                                  width: 7,
+                                  height: 7,
+                                  decoration: const BoxDecoration(
+                                    color: PanelColors.accent,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Text(
+                                  '请按下新的组合键…',
+                                  style: TextStyle(
+                                    color: PanelColors.accentText,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : displayLabel == null
+                          ? const Text('未设置快捷键', style: PanelText.factDetail)
+                          : PanelShortcutKeys(label: displayLabel),
                     ),
-                    const SizedBox(height: 16),
-                    Card(
-                      child: ListTile(
-                        leading: const Icon(Icons.power_settings_new),
-                        title: const Text('开机自启动'),
-                        subtitle: Text(_autostartSubtitle),
-                        trailing: Switch(
-                          value: _autoLaunch,
-                          onChanged: _autoLaunchLoading || _autoLaunchSaving
-                              ? null
-                              : _setAutoLaunch,
+                    if (!_recording && displayLabel != null)
+                      IconButton(
+                        tooltip: '清除快捷键',
+                        onPressed: _saving ? null : _deleteBinding,
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size(30, 30),
+                          maximumSize: const Size(30, 30),
+                          padding: EdgeInsets.zero,
+                          foregroundColor: PanelColors.muted,
                         ),
+                        icon: const Icon(Icons.close, size: 15),
                       ),
-                    ),
-                    if (_recording) ...[
-                      const SizedBox(height: 16),
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            '请按下新的组合键，例如 $_exampleShortcut。\n按 Esc 可取消录制。',
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.onSurface,
+                    const SizedBox(width: 6),
+                    _recording
+                        ? OutlinedButton(
+                            onPressed: _saving ? null : _cancelRecording,
+                            style: PanelButtons.secondary.copyWith(
+                              minimumSize: const WidgetStatePropertyAll<Size>(
+                                Size(0, 32),
+                              ),
+                              padding:
+                                  const WidgetStatePropertyAll<EdgeInsets>(
+                                    EdgeInsets.symmetric(horizontal: 12),
+                                  ),
                             ),
+                            child: const Text('取消'),
+                          )
+                        : FilledButton(
+                            onPressed: _loading || _saving
+                                ? null
+                                : _startRecording,
+                            style: PanelButtons.primary.copyWith(
+                              minimumSize: const WidgetStatePropertyAll<Size>(
+                                Size(0, 32),
+                              ),
+                              padding:
+                                  const WidgetStatePropertyAll<EdgeInsets>(
+                                    EdgeInsets.symmetric(horizontal: 13),
+                                  ),
+                            ),
+                            child: const Text('录制'),
                           ),
-                        ),
-                      ),
-                    ],
-                    if (_message != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        _message!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              Text(
+                _shortcutHelperText(status),
+                style: status == ShortcutRegistrationStatus.failed &&
+                        !_recording
+                    ? PanelText.factDetail.copyWith(color: PanelColors.danger)
+                    : PanelText.factDetail,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildAutostartCard() {
+    return PanelCard(
+      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 13),
+      child: Row(
+        children: <Widget>[
+          const PanelIconBadge(
+            icon: Icons.power_settings_new,
+            size: 30,
+            iconSize: 15,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const Text('开机自启动', style: PanelText.sectionTitle),
+                const SizedBox(height: 2),
+                Text(_autostartSubtitle, style: PanelText.factDetail),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Transform.scale(
+            scale: 0.86,
+            child: Switch(
+              value: _autoLaunch,
+              activeThumbColor: const Color(0xFF101A24),
+              activeTrackColor: haxAccent,
+              inactiveThumbColor: PanelColors.muted,
+              inactiveTrackColor: PanelColors.surfaceInset,
+              trackOutlineColor: WidgetStateProperty.resolveWith<Color>(
+                (states) => states.contains(WidgetState.selected)
+                    ? Colors.transparent
+                    : PanelColors.cardBorder,
+              ),
+              onChanged: _autoLaunchLoading || _autoLaunchSaving
+                  ? null
+                  : _setAutoLaunch,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 「AI 功能」页：DeepSeek API Key。和 AI 面板里的设置共用同一张卡片，
+  /// 测试连接、保存 toast、获取 Key 的入口在两边行为一致。
+  Widget _buildAiTab() {
+    return SingleChildScrollView(
+      key: const ValueKey<SettingsTab>(SettingsTab.ai),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            '提取文字 / 翻译 / 解释 / 深入理解由 DeepSeek 提供，先测试连接再保存。',
+            style: PanelText.body,
+          ),
+          const SizedBox(height: 14),
+          AiSidebarSettingsList(
+            apiKeyController: _apiKeyController,
+            onSaveApiKey: _saveApiKey,
+            shrinkWrap: true,
+            cardMargin: const EdgeInsets.only(bottom: 12),
+            cardColor: PanelColors.card,
+            cardBorderColor: PanelColors.cardBorder,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 顶部居中的分段切换胶囊（通用 / AI 功能）。
+class _SettingsSegmentedControl extends StatelessWidget {
+  const _SettingsSegmentedControl({
+    required this.activeTab,
+    required this.onChanged,
+  });
+
+  final SettingsTab activeTab;
+  final ValueChanged<SettingsTab> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: PanelColors.surfaceInset,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: PanelColors.cardBorder),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          for (final SettingsTab tab in SettingsTab.values)
+            _SegmentedItem(
+              label: tab.label,
+              selected: tab == activeTab,
+              onTap: () => onChanged(tab),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SegmentedItem extends StatefulWidget {
+  const _SegmentedItem({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  State<_SegmentedItem> createState() => _SegmentedItemState();
+}
+
+class _SegmentedItemState extends State<_SegmentedItem> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+          decoration: BoxDecoration(
+            color: widget.selected
+                ? PanelColors.card
+                : _hovered
+                ? PanelColors.hover
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(7),
+            border: Border.all(
+              color: widget.selected
+                  ? PanelColors.cardBorder
+                  : Colors.transparent,
+            ),
+          ),
+          child: Text(
+            widget.label,
+            style: TextStyle(
+              color: widget.selected ? PanelColors.title : PanelColors.muted,
+              fontSize: 12.5,
+              fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
+              height: 1.2,
             ),
           ),
         ),

@@ -32,6 +32,12 @@ abstract final class HaxAiColors {
   static const textSecondary = Color(0xFFB8C0CC);
   static const textTertiary = Color(0xFF8B93A1);
   static const textHint = Color(0xFF707887);
+
+  /// 成功态的文字 / 图标（API Key 测试连接成功），引用源头常量。
+  static const success = haxSuccess;
+
+  /// 失败态的文字 / 图标（API Key 测试连接、保存失败的结果行），引用源头常量。
+  static const danger = haxDanger;
 }
 
 // Keeps the copied Plume widget styling readable while using HaxShot colors.
