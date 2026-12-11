@@ -641,7 +641,7 @@ git push origin v1.6.0
 |---|---|---|
 | `preflight` | `ubuntu-24.04` | 校验 tag 与 `pubspec.yaml` 版本一致（会消耗 macOS 分钟数之前就失败） |
 | `linux` | `ubuntu-24.04` | 构建 Linux release bundle，再打 `--skip-build` 的 DEB 和 RPM，校验两个包都带上 `libhax_shot_native.so` |
-| `macos` | `macos-14`（arm64） | 校验 runner 架构，签名（可选）→ 公证（可选）→ 打 DMG，校验 app、Rust dylib 都是 arm64 |
+| `macos` | `macos-15`（arm64） | 校验 runner 架构，签名（可选）→ 公证（可选）→ 打 DMG，校验 app、Rust dylib 都是 arm64 |
 | `windows` | `windows-latest` | 构建 Windows release bundle，`package_windows_zip.ps1` 补 app-local CRT 并打 ZIP（缺文件直接 throw），再用同一个 bundle 编译 Inno Setup 安装包，最后按 `pubspec.yaml` 核对两个产物的文件名 |
 | `release` | `ubuntu-24.04` | 汇总三个平台的产物，创建或更新 GitHub Release |
 

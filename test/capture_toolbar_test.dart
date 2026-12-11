@@ -11,6 +11,7 @@ void main() {
     var cancelled = false;
     var saved = false;
     var copied = false;
+    var copiedPath = false;
     CaptureTool? selectedTool;
 
     await tester.pumpWidget(
@@ -26,6 +27,7 @@ void main() {
               onCancel: () => cancelled = true,
               onSave: () => saved = true,
               onCopy: () => copied = true,
+              onCopyPath: () => copiedPath = true,
             ),
           ),
         ),
@@ -34,7 +36,7 @@ void main() {
 
     // A decoration paint failure can hide every control despite a valid layout.
     expect(tester.takeException(), isNull);
-    expect(find.byType(HugeIcon), findsNWidgets(11));
+    expect(find.byType(HugeIcon), findsNWidgets(12));
     await tester.tap(find.byTooltip('标注矩形'));
     expect(selectedTool, CaptureTool.rectangle);
     await tester.tap(find.byTooltip('标注文字'));
@@ -44,9 +46,11 @@ void main() {
     await tester.tap(find.byTooltip('取消 (Esc)'));
     await tester.tap(find.byTooltip('保存 PNG'));
     await tester.tap(find.byTooltip('复制到剪贴板'));
+    await tester.tap(find.byTooltip('复制文件地址到剪贴板'));
     expect(cancelled, isTrue);
     expect(saved, isTrue);
     expect(copied, isTrue);
+    expect(copiedPath, isTrue);
     await tester.pump();
     expect(tester.takeException(), isNull);
   });

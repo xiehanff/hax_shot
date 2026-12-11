@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../../models/hax_ai_action.dart';
 import '../../native/native_bridge.dart';
@@ -559,13 +560,84 @@ class _CapturePageState extends State<CapturePage> with WidgetsBindingObserver {
     }
   }
 
+  /// 导出选区 PNG 到临时目录，并把文件绝对路径复制到剪贴板。
+  ///
+  /// 适用于终端 / CLI 等无法直接粘贴剪贴板图片数据的场景。
+  Future<void> _copyPath(ScreenshotLayout layout) async {
+    final selection = _session.selection;
+    final image = _image;
+    if (selection == null || image == null || _busy || _copying) return;
+    _copying = true;
+    _annotation.commitDraft();
+
+    try {
+      await _process.hideOverlay();
+      final png = await ScreenshotExporter.renderPng(
+        image: image,
+        layout: layout,
+        selection: selection,
+        annotations: _session.annotations,
+      );
+      final dir = Directory(p.join(Directory.systemTemp.path, 'hax_shot_clips'));
+      await dir.create(recursive: true);
+      final filePath = p.join(
+        dir.path,
+        'hax-shot-${_timestamp(withMillis: true)}.png',
+      );
+      await File(filePath).writeAsBytes(png, flush: true);
+      await _copyTextToClipboard(filePath);
+      await _cleanupOldClipFiles(dir);
+      await _process.close();
+    } on Object catch (error) {
+      _copying = false;
+      await _process.restoreOverlay();
+      if (!mounted) return;
+      _flow.showMessage('复制文件地址失败：$error');
+    }
+  }
+
+  Future<void> _copyTextToClipboard(String text) async {
+    if (Platform.isLinux) {
+      try {
+        final result = await Process.run('wl-copy', <String>[text]);
+        if (result.exitCode == 0) return;
+      } on Object {
+        // wl-copy 不可用时退回 Flutter 剪贴板。
+      }
+    }
+    await Clipboard.setData(ClipboardData(text: text));
+  }
+
+  /// 清理超过 24 小时的临时截图文件，避免临时目录无限增长。
+  Future<void> _cleanupOldClipFiles(Directory dir) async {
+    try {
+      final cutoff = DateTime.now().subtract(const Duration(hours: 24));
+      await for (final entity in dir.list()) {
+        if (entity is! File) continue;
+        final stat = await entity.stat();
+        if (stat.modified.isBefore(cutoff)) {
+          try {
+            await entity.delete();
+          } on Object {
+            // 忽略单个文件删除失败（例如正被其他进程读取）。
+          }
+        }
+      }
+    } on Object {
+      // 清理失败不影响主流程。
+    }
+  }
+
   Future<void> _cancel() => _process.close();
 
-  String _timestamp() {
+  String _timestamp({bool withMillis = false}) {
     final now = DateTime.now();
     String two(int value) => value.toString().padLeft(2, '0');
-    return '${now.year}${two(now.month)}${two(now.day)}-'
+    final base =
+        '${now.year}${two(now.month)}${two(now.day)}-'
         '${two(now.hour)}${two(now.minute)}${two(now.second)}';
+    if (!withMillis) return base;
+    return '$base-${now.millisecond.toString().padLeft(3, '0')}';
   }
 
   /// 平台无关的失败面板：Linux 抓屏失败、原生库查不到授权等都走这里，不再落进
@@ -799,6 +871,7 @@ class _CapturePageState extends State<CapturePage> with WidgetsBindingObserver {
                           onCancel: _cancel,
                           onSave: () => _save(layout),
                           onCopy: () => _copy(layout),
+                          onCopyPath: () => _copyPath(layout),
                           onExtractText: () =>
                               _askAi(HaxAiAction.extractText, layout),
                           onTranslate: () =>

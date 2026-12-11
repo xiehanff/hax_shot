@@ -15,6 +15,7 @@ class CaptureToolbar extends StatelessWidget {
     required this.onCancel,
     required this.onSave,
     required this.onCopy,
+    this.onCopyPath,
     this.onExtractText,
     this.onTranslate,
     this.onExplain,
@@ -30,6 +31,7 @@ class CaptureToolbar extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onSave;
   final VoidCallback onCopy;
+  final VoidCallback? onCopyPath;
   final VoidCallback? onExtractText;
   final VoidCallback? onTranslate;
   final VoidCallback? onExplain;
@@ -139,6 +141,13 @@ class CaptureToolbar extends StatelessWidget {
                       tooltip: '复制到剪贴板',
                       busy: busy,
                       onPressed: busy ? null : onCopy,
+                    ),
+                    const SizedBox(width: 4),
+                    _ToolbarTextButton(
+                      icon: HugeIcons.strokeRoundedCopyLink,
+                      tooltip: '复制文件地址到剪贴板',
+                      busy: busy,
+                      onPressed: busy ? null : onCopyPath,
                     ),
                   ],
                 ),

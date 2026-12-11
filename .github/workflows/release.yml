@@ -137,8 +137,8 @@ jobs:
     name: macOS (.dmg)
     needs: preflight
     # 项目只支持 Apple Silicon（macos/Runner/Configs/AppInfo.xcconfig 里 ARCHS = arm64），
-    # 所以固定用 arm64 的 runner 镜像。
-    runs-on: macos-14
+    # 所以固定用 arm64 的 runner 镜像（macos-14 已于 2026-11-02 下线，迁移至 macos-15）。
+    runs-on: macos-15
     timeout-minutes: 30
     outputs:
       notarized: ${{ steps.signing.outputs.notarize }}
