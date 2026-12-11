@@ -166,7 +166,38 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Setup Rust
+      # macOS runner 偶发解析不了 static.rust-lang.org：rustup 等满 30 秒超时后直接报错退出。
+      # dtolnay/rust-toolchain 自带的重试只认「发布服务器更新中导致的校验和失败」，不认 DNS
+      # 错误，所以失败后隔 30 秒再跑一遍，最多三次。前两次用 continue-on-error 吞掉失败，
+      # 最后一次不加：三次都失败才让 job 挂掉。工具链镜像里本来就有，重跑只是再同步一次
+      # channel 清单（约 1 秒）。verify.yml 的 macOS job 同样处理。
+      - name: Setup Rust (attempt 1 of 3)
+        id: rust_1
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+
+      - name: Wait 30s before attempt 2
+        if: steps.rust_1.outcome == 'failure'
+        run: sleep 30
+
+      - name: Setup Rust (attempt 2 of 3)
+        id: rust_2
+        if: steps.rust_1.outcome == 'failure'
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin
+
+      - name: Wait 30s before attempt 3
+        if: steps.rust_2.outcome == 'failure'
+        run: sleep 30
+
+      - name: Setup Rust (attempt 3 of 3)
+        if: steps.rust_2.outcome == 'failure'
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable

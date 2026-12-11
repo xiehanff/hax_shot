@@ -726,6 +726,11 @@ pwsh scripts/verify_windows_installer.ps1 -Installer HaxShot-1.6.0-windows-x64-s
 - **Linux 打包失败**：本地复现 `./scripts/build_linux_deb.sh --skip-build` /
   `./scripts/build_linux_rpm.sh --skip-build`（脚本和 CI 走同一套代码）；
 - **macOS 构建失败**：注意 runner 必须是 arm64，项目不支持 Intel Mac，也不做 universal；
+- **macOS 的 `Setup Rust` 报 `dns error: error resolving DNS`**：runner 偶发解析不了
+  `static.rust-lang.org`，是 GitHub 侧的网络抖动，不是代码问题。workflow 里已经隔 30 秒
+  重试、最多三次；三次都失败再手动 Re-run failed jobs。绕不开 DNS：`rustup toolchain install`
+  每次都要联网同步 channel 清单，而 `dtolnay/rust-toolchain` 自带的重试只认「发布服务器更新中
+  导致的校验和失败」，所以重试只能写在 workflow 层；
 - **签名/公证失败**：先确认证书没过期、`MACOS_SIGN_IDENTITY` 与导入的证书完全一致；
   公证凭据错误会直接在 `notarytool store-credentials` 或 submit 阶段报错；
 - **Windows 打包失败**：本地复现 `pwsh scripts/build_windows_installer.ps1` /
