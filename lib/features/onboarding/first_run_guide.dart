@@ -10,7 +10,7 @@ import '../window/rounded_window.dart';
 ///
 /// 托盘/菜单栏应用没有 Dock 图标，双击启动后屏幕上不会出现任何东西，新用户会以为
 /// 没启动。这一页把四件事说清楚：图标在哪、快捷键是什么、第一次截图会要权限、
-/// AI 功能要先填 DeepSeek API Key（主按钮直达设置的「AI 功能」页）。
+/// AI 功能要先配置模型接口（主按钮直达设置的「AI 功能」页）。
 ///
 /// 视觉全部来自 `window/panel_chrome.dart`。
 class FirstRunGuide extends StatelessWidget {
@@ -100,10 +100,8 @@ class FirstRunGuide extends StatelessWidget {
                             const PanelDivider(vertical: 13),
                             const PanelFactRow(
                               icon: Icons.auto_awesome_outlined,
-                              title: 'AI 功能需要 DeepSeek API Key',
-                              detail:
-                                  '截图后的提取文字 / 翻译 / 解释 / 深入理解由 DeepSeek 提供，'
-                                  '配置并测试通过后即可使用。',
+                              title: 'AI 功能需要配置 API Key',
+                              detail: '默认用 DeepSeek，也可以在「AI 功能」中配置支持图片的兼容接口。',
                             ),
                           ],
                         ),

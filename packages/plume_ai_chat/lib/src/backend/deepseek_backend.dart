@@ -54,6 +54,7 @@ class DeepSeekBackend implements AiBackend {
     try {
       final http.Request httpRequest =
           http.Request('POST', Uri.parse('$endpoint/chat/completions'))
+            ..followRedirects = false
             ..headers.addAll(<String, String>{
               'Authorization': 'Bearer $apiKey',
               'Content-Type': 'application/json',

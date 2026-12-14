@@ -1,6 +1,7 @@
 library;
 
 export 'src/backend/ai_backend.dart';
+export 'src/backend/anthropic_messages_backend.dart';
 export 'src/backend/deepseek_backend.dart';
 export 'src/controller/ai_chat_controller.dart';
 export 'src/controller/ai_conversation_presenter.dart';

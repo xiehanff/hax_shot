@@ -31,6 +31,11 @@ class HaxAiPrompts {
       '如果内容包含代码、错误、图表或技术界面，应优先给出技术分析。\n\n'
       '${AiResponseParser.followUpInstruction}';
 
+  static String followUp() =>
+      '回答用户最新的问题。需要时参考本对话里的截图和此前回答，'
+      '不要沿用首轮截图操作的输出格式限制。看不到的信息请直说。\n\n'
+      '${AiResponseParser.followUpInstruction}';
+
   static String forAction(String action) {
     return switch (action) {
       'extractText' => extractText(),

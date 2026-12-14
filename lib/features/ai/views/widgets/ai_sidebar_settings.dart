@@ -60,6 +60,8 @@ class AiSidebarSettingsList extends StatelessWidget {
     required this.apiKeyController,
     this.onApiKeyChanged,
     required this.onSaveApiKey,
+    this.customConnectionCard,
+    this.usingCustomConnection = false,
     this.shrinkWrap = false,
     this.cardMargin = const EdgeInsets.fromLTRB(14, 0, 14, 12),
     this.cardColor = AppColors.fillSubtle,
@@ -71,6 +73,9 @@ class AiSidebarSettingsList extends StatelessWidget {
   /// 输入框内容变化（AI 面板用它把值同步进服务状态）；宿主设置页不需要即时同步。
   final ValueChanged<String>? onApiKeyChanged;
   final Future<void> Function() onSaveApiKey;
+
+  final Widget? customConnectionCard;
+  final bool usingCustomConnection;
 
   /// 在有限高度容器内使用时置 true。
   final bool shrinkWrap;
@@ -91,11 +96,13 @@ class AiSidebarSettingsList extends StatelessWidget {
       shrinkWrap: shrinkWrap,
       physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
       children: <Widget>[
-        _ModelInfoCard(
-          margin: cardMargin,
-          backgroundColor: cardColor,
-          borderColor: cardBorderColor,
-        ),
+        if (customConnectionCard case final Widget card) card,
+        if (!usingCustomConnection)
+          _ModelInfoCard(
+            margin: cardMargin,
+            backgroundColor: cardColor,
+            borderColor: cardBorderColor,
+          ),
         ApiKeyCard(
           title: 'DeepSeek API Key',
           hintText: 'sk-...',

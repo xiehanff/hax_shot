@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../controllers/hax_ai_controller.dart';
 import 'ai_colors.dart';
+import 'ai_custom_connection_card.dart';
 import 'ai_sidebar_settings.dart';
 import 'chat_bubble.dart';
 import 'chat_input_bar.dart';
@@ -46,6 +47,7 @@ class _AiSidebarContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (controller.mode == HaxAiSidebarMode.settings) {
+      final connection = controller.customConnection;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -56,6 +58,12 @@ class _AiSidebarContent extends StatelessWidget {
               apiKeyController: controller.apiKeyController,
               onApiKeyChanged: controller.onApiKeyChanged,
               onSaveApiKey: controller.saveApiKey,
+              usingCustomConnection: connection != null,
+              customConnectionCard: AiCustomConnectionCard(
+                connection: connection,
+                onSave: controller.saveCustomConnection,
+                onReset: () => controller.saveCustomConnection(null),
+              ),
             ),
           ),
         ],
@@ -101,7 +109,8 @@ class _AiSidebarContent extends StatelessWidget {
   }
 
   Widget _buildEmptyState(BuildContext context) {
-    final bool needsApiKey = controller.state.apiKey.trim().isEmpty;
+    final bool needsApiKey =
+        !controller.state.loading && !controller.hasActiveKey;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),

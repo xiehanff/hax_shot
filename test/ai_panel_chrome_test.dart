@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hax_shot/features/ai/controllers/hax_ai_controller.dart';
@@ -9,8 +11,11 @@ import 'package:hax_shot/features/window/rounded_window.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
-  Future<void> pumpAiPage(WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
+  Future<HaxAiController> pumpAiPage(
+    WidgetTester tester, {
+    Map<String, Object> preferences = const {},
+  }) async {
+    SharedPreferences.setMockInitialValues(preferences);
     final service = HaxAiService(settingsStore: HaxAiSettingsStore());
     final controller = HaxAiController(service: service);
     addTearDown(controller.onClose);
@@ -21,7 +26,8 @@ void main() {
         home: AiPage(controller: controller, onClose: () {}),
       ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
+    return controller;
   }
 
   testWidgets('AI 面板用 RoundedWindow 裁圆角（配合透明窗口）', (tester) async {
@@ -40,5 +46,28 @@ void main() {
     );
     // 顶部条要和正文底色不同，否则这个区分就没意义了。
     expect(AppColors.titleBarBg, isNot(AppColors.scaffoldBg));
+  });
+
+  testWidgets('自定义接口已保存：不需要默认 DeepSeek Key', (tester) async {
+    await pumpAiPage(
+      tester,
+      preferences: {
+        'hax_shot.custom_ai_connection.v1': jsonEncode({
+          'baseUrl': 'https://example.com/v1',
+          'model': 'test-model',
+          'apiKey': 'mock-custom-key',
+          'supportsImages': true,
+        }),
+      },
+    );
+    expect(find.text('输入消息开始对话'), findsOneWidget);
+  });
+
+  testWidgets('只输入未保存的 DeepSeek Key：仍然需要配置', (tester) async {
+    final controller = await pumpAiPage(tester);
+    controller.onApiKeyChanged('unsaved-key');
+    await tester.pump();
+    expect(controller.hasActiveKey, isFalse);
+    expect(find.text('输入消息开始对话'), findsNothing);
   });
 }

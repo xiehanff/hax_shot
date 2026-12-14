@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../hax_colors.dart';
+import '../ai/models/hax_ai_connection.dart';
 import '../ai/services/hax_ai_settings_store.dart';
+import '../ai/views/widgets/ai_custom_connection_card.dart';
 import '../ai/views/widgets/ai_sidebar_settings.dart';
 import '../window/panel_chrome.dart';
 import '../window/rounded_window.dart';
@@ -18,7 +20,7 @@ enum SettingsTab {
   /// 快捷键与开机自启动。
   general('通用'),
 
-  /// DeepSeek API Key。
+  /// AI 模型与 API Key。
   ai('AI 功能');
 
   const SettingsTab(this.label);
@@ -60,6 +62,10 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   String? _message;
   bool _messageIsError = false;
 
+  HaxAiConnection? _customAiConnection;
+  bool _customAiConnectionLoaded = false;
+  bool _customAiConnectionLoadFailed = false;
+  static Future<void>? _pendingCustomAiWrite;
   final HaxAiSettingsStore _aiSettingsStore = HaxAiSettingsStore();
   final TextEditingController _apiKeyController = TextEditingController();
 
@@ -73,6 +79,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     _activeTab = widget.initialTab;
     unawaited(_loadBinding());
     unawaited(_loadAutoLaunch());
+    unawaited(_loadAiConnection());
     unawaited(_loadApiKey());
   }
 
@@ -81,6 +88,49 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     _recordFocusNode.dispose();
     _apiKeyController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadAiConnection() async {
+    if (_customAiConnectionLoadFailed) {
+      setState(() => _customAiConnectionLoadFailed = false);
+    }
+    try {
+      final value = await (() async {
+        // Reopening the tray window must not read a stale profile while a
+        // timed-out write in this process could still land.
+        final pending = _pendingCustomAiWrite;
+        if (pending != null) {
+          try {
+            await pending;
+          } catch (_) {
+            // Reload the persisted profile even if the earlier write failed.
+          }
+        }
+        return _aiSettingsStore.loadCustomConnection();
+      })().timeout(_preferenceTimeout);
+      if (mounted) {
+        setState(() {
+          _customAiConnection = value;
+          _customAiConnectionLoaded = true;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _customAiConnectionLoadFailed = true);
+    }
+  }
+
+  Future<void> _saveAiConnection(HaxAiConnection? value) async {
+    // A Future timeout only releases the UI. Don't enqueue a second write
+    // while the first native operation can still commit.
+    if (_pendingCustomAiWrite != null) throw TimeoutException('上一笔写入尚未完成');
+    final pending = _aiSettingsStore
+        .saveCustomConnection(value)
+        .then((_) {
+          if (mounted) setState(() => _customAiConnection = value);
+        })
+        .whenComplete(() => _pendingCustomAiWrite = null);
+    _pendingCustomAiWrite = pending;
+    await pending.timeout(_preferenceTimeout);
   }
 
   Future<void> _loadApiKey() async {
@@ -638,10 +688,9 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
                               minimumSize: const WidgetStatePropertyAll<Size>(
                                 Size(0, 32),
                               ),
-                              padding:
-                                  const WidgetStatePropertyAll<EdgeInsets>(
-                                    EdgeInsets.symmetric(horizontal: 12),
-                                  ),
+                              padding: const WidgetStatePropertyAll<EdgeInsets>(
+                                EdgeInsets.symmetric(horizontal: 12),
+                              ),
                             ),
                             child: const Text('取消'),
                           )
@@ -653,10 +702,9 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
                               minimumSize: const WidgetStatePropertyAll<Size>(
                                 Size(0, 32),
                               ),
-                              padding:
-                                  const WidgetStatePropertyAll<EdgeInsets>(
-                                    EdgeInsets.symmetric(horizontal: 13),
-                                  ),
+                              padding: const WidgetStatePropertyAll<EdgeInsets>(
+                                EdgeInsets.symmetric(horizontal: 13),
+                              ),
                             ),
                             child: const Text('录制'),
                           ),
@@ -666,8 +714,8 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
               const SizedBox(height: 10),
               Text(
                 _shortcutHelperText(status),
-                style: status == ShortcutRegistrationStatus.failed &&
-                        !_recording
+                style:
+                    status == ShortcutRegistrationStatus.failed && !_recording
                     ? PanelText.factDetail.copyWith(color: PanelColors.danger)
                     : PanelText.factDetail,
               ),
@@ -723,9 +771,10 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     );
   }
 
-  /// 「AI 功能」页：DeepSeek API Key。和 AI 面板里的设置共用同一张卡片，
+  /// 「AI 功能」页和 AI 面板里的设置共用相同设置卡片，
   /// 测试连接、保存 toast、获取 Key 的入口在两边行为一致。
   Widget _buildAiTab() {
+    final connection = _customAiConnection;
     return SingleChildScrollView(
       key: const ValueKey<SettingsTab>(SettingsTab.ai),
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
@@ -733,13 +782,42 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const Text(
-            '提取文字 / 翻译 / 解释 / 深入理解由 DeepSeek 提供，先测试连接再保存。',
+            '截图 AI 默认使用 DeepSeek。也可以配置支持图片输入的自定义模型，供新开的 AI 窗口使用。',
             style: PanelText.body,
           ),
           const SizedBox(height: 14),
           AiSidebarSettingsList(
             apiKeyController: _apiKeyController,
             onSaveApiKey: _saveApiKey,
+            usingCustomConnection: connection != null,
+            customConnectionCard: _customAiConnectionLoaded
+                ? AiCustomConnectionCard(
+                    connection: connection,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    backgroundColor: PanelColors.card,
+                    borderColor: PanelColors.cardBorder,
+                    onSave: _saveAiConnection,
+                    onReset: () => _saveAiConnection(null),
+                  )
+                : Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: _customAiConnectionLoadFailed
+                        ? Row(
+                            children: [
+                              const Expanded(
+                                child: Text(
+                                  '无法读取自定义接口设置',
+                                  style: PanelText.body,
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: _loadAiConnection,
+                                child: const Text('重试'),
+                              ),
+                            ],
+                          )
+                        : const Text('正在读取自定义接口设置…', style: PanelText.body),
+                  ),
             shrinkWrap: true,
             cardMargin: const EdgeInsets.only(bottom: 12),
             cardColor: PanelColors.card,

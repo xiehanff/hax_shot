@@ -9,6 +9,7 @@ import 'package:get/get.dart';
 import 'package:plume_ai_chat/plume_ai_chat.dart';
 
 import '../../../models/hax_ai_action.dart';
+import '../models/hax_ai_connection.dart';
 import '../models/hax_ai_state.dart';
 import '../services/hax_ai_prompts.dart';
 import '../services/hax_ai_service.dart';
@@ -64,7 +65,12 @@ class HaxAiController extends GetxController {
   AiChatController get chatController => _service.chatController;
   HaxAiState get state => _state;
   HaxAiSidebarMode get mode => _mode;
-  bool get isLoading => _state.loading || chatController.isGenerating;
+  bool _savingConnection = false;
+
+  HaxAiConnection? get customConnection => _service.customConnection;
+  bool get hasActiveKey => _service.hasActiveKey;
+  bool get isLoading =>
+      _state.loading || _savingConnection || chatController.isGenerating;
   List<ChatMessage> get messages => chatController.messages;
   List<String> get followUpSuggestions => chatController.followUpSuggestions;
   TextEditingController get apiKeyController => _apiKeyController;
@@ -127,6 +133,21 @@ class HaxAiController extends GetxController {
     update();
   }
 
+  Future<void> saveCustomConnection(HaxAiConnection? connection) async {
+    if (_savingConnection || _state.loading) {
+      throw StateError('AI 设置正在处理，请稍后重试');
+    }
+    _savingConnection = true;
+    update();
+    try {
+      await _service.saveCustomConnection(connection);
+      if (!isClosed) _resetHostUi();
+    } finally {
+      _savingConnection = false;
+      if (!isClosed) update();
+    }
+  }
+
   void showSettings() {
     _mode = HaxAiSidebarMode.settings;
     update();
@@ -149,7 +170,7 @@ class HaxAiController extends GetxController {
   Future<void> sendMessage(String text, {AiImageAttachment? image}) async {
     final String trimmed = text.trim();
     if (trimmed.isEmpty && (image?.bytes.isEmpty ?? true)) return;
-    if (_state.apiKey.trim().isEmpty) {
+    if (!hasActiveKey) {
       showSettings();
       return;
     }
@@ -157,8 +178,11 @@ class HaxAiController extends GetxController {
 
     _resumeScrollFollowing();
     _hasDeferredStreamingUpdate = false;
-    await chatController.send(
-      input: AiChatInput(text: trimmed, image: image),
+    await _showTurn(
+      chatController.send(
+        input: AiChatInput(text: trimmed, image: image),
+        systemPrompt: HaxAiPrompts.followUp(),
+      ),
     );
   }
 
@@ -167,11 +191,11 @@ class HaxAiController extends GetxController {
     required Uint8List pngBytes,
   }) async {
     if (pngBytes.isEmpty) return;
-    if (_state.apiKey.trim().isEmpty) {
+    if (!hasActiveKey) {
       showSettings();
       return;
     }
-    if (_state.loading) return;
+    if (_state.loading || _savingConnection) return;
 
     // 每次新截图开始独立的视觉上下文；正在进行的回答由 package 负责取消。
     if (chatController.isGenerating) {
@@ -185,12 +209,24 @@ class HaxAiController extends GetxController {
       mimeType: 'image/png',
       label: 'HaxShot screenshot',
     );
-    await chatController.send(
-      input: AiChatInput(text: action.label, image: attachment),
-      systemPrompt: _promptFor(action),
-      stopPrevious: true,
-      deferHistoryCommit: true,
+    await _showTurn(
+      chatController.send(
+        input: AiChatInput(text: action.label, image: attachment),
+        systemPrompt: _promptFor(action),
+        stopPrevious: true,
+        deferHistoryCommit: true,
+      ),
     );
+  }
+
+  Future<void> _showTurn(Future<AiChatTurnResult> response) async {
+    try {
+      await response;
+    } on DeepSeekBackendException {
+      // The shared presenter already displays the transport error.
+    } on AiChatException {
+      // The shared presenter also displays errors such as an empty response.
+    }
   }
 
   String _promptFor(HaxAiAction action) {

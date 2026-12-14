@@ -39,7 +39,7 @@ void main() {
     expect(find.text('Z'), findsOneWidget);
     expect(find.textContaining(expectedShortcutDetail), findsOneWidget);
     // AI 功能是第一次用最容易漏配的一项：欢迎页必须明说，主按钮直达配置入口。
-    expect(find.text('AI 功能需要 DeepSeek API Key'), findsOneWidget);
+    expect(find.text('AI 功能需要配置 API Key'), findsOneWidget);
     expect(find.text('配置 API Key'), findsOneWidget);
     expect(find.text('知道了'), findsOneWidget);
   });

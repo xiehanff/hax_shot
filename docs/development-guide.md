@@ -39,7 +39,7 @@ HaxShot 是一个 **tray-only** 应用：普通进程没有主应用窗口，只
 
 **首次启动**会弹一次欢迎窗口（`lib/features/onboarding/first_run_guide.dart`，520×520）：
 托盘/菜单栏应用启动后屏幕上什么都不出现，新用户会以为没启动；欢迎页说明图标在哪、
-快捷键是什么、首次截图会要屏幕录制权限，以及 AI 功能要先填 DeepSeek API Key
+快捷键是什么、首次截图会要屏幕录制权限，以及 AI 功能要先配置接口和 API Key
 （主按钮「配置 API Key」直达设置的「AI 功能」页，见 §10）。标记存在 shared_preferences 的
 `hax_shot.onboarding_seen`（`FirstRunOnboarding`，按 hax_pick 的做法在**展示时**就写入，
 避免用户刚看到就退出后每次启动都弹）。托盘菜单先建好再弹欢迎页，这样欢迎页失败也不影响入口。
@@ -47,7 +47,7 @@ HaxShot 是一个 **tray-only** 应用：普通进程没有主应用窗口，只
 “设置”会临时显示一个设置窗口，而不是打开外部控制中心。设置窗口与欢迎页共用 `panel_chrome.dart` 视觉（顶部可拖拽分段栏 + 统一描边卡片），展示当前快捷键键帽，点击“录制”后聚焦键盘录制区域，按下带修饰键的组合键立即保存，按 `Esc` 取消录制；未录制时在「通用」页按 `Esc` 可关闭窗口。关闭设置窗口后，宿主仍回到纯托盘状态。
 
 设置页分「通用」「AI 功能」两页（`ShortcutSettingsPage`，窗口 500×460）：「通用」是快捷键与
-开机自启动；「AI 功能」填 DeepSeek API Key，可以先「测试连接」再保存，和 AI 面板里的设置
+开机自启动；「AI 功能」可配置默认 DeepSeek 或自定义接口，和 AI 面板里的设置
 共用同一张 `ApiKeyCard`（入口与行为见 §10）。
 
 截图流程是：
@@ -84,7 +84,7 @@ Alt+Shift+Z / 托盘“立即截屏”
 | `lib/features/app/single_instance_guard.dart` | 托盘宿主单实例保护 | 只在宿主进程用；判定存活必须同时看 PID 和 command name（PID 会被复用）；拿不到锁文件时不能阻止启动 |
 | `lib/hax_colors.dart` | 主题色 `#8FAEC9`（灰蓝）和 `haxAccentTheme()` | 应用内不用姜黄；`haxAccentTheme()` 只包在设置页外层（欢迎页/授权引导改用 `panel_chrome.dart` 的按钮样式）；改色值要同步 `lib/app.dart` 的 `seedColor` |
 | `lib/features/window/panel_chrome.dart` | 欢迎页 / 授权引导共用的面板视觉（`PanelColors` / `PanelText` / `PanelButtons` / `PanelHeader` / `PanelCard` / `PanelNote`） | 新加这类“临时小窗口”直接用它，别在页面里另写一套字号和圆角；`PanelHeader` 整条可拖，标题必须套 `IgnorePointer` |
-| `lib/features/settings/shortcut_settings_page.dart` | 快捷键录制、开机自启动开关、DeepSeek API Key（「AI 功能」页） | 快捷键通过 `gsettings` 写入，启动项通过 `AutostartService` 写入当前用户 XDG 配置 |
+| `lib/features/settings/shortcut_settings_page.dart` | 快捷键录制、开机自启动开关、AI 接口与凭据（「AI 功能」页） | 快捷键通过 `gsettings` 写入，启动项通过 `AutostartService` 写入当前用户 XDG 配置 |
 | `lib/features/capture/capture_page.dart` | 冻结图加载、框选、保存、复制 | `_capture()` 完成前不要显示捕获窗口；保存/复制使用同一份裁剪逻辑 |
 | `lib/features/capture/capture_toolbar.dart` | 磨砂玻璃工具条、HugeIcons 图标和标注工具 | 保持全圆角胶囊、纯白图标、BackdropFilter；**不要边框**，悬浮感靠最外层 Container 上两层向下的阴影（blur 28/offset 0,14 + blur 8/offset 0,3），阴影必须画在没有祖先 ClipRRect 的那一层，否则会被裁掉；矩形/箭头/文字工具通过 callback 切换，颜色由 CapturePage 持有并用于预览和最终 PNG |
 | `lib/features/capture/screenshot_canvas.dart` | 图片适配、遮罩、选区和矩形/箭头/文字绘制、point→pixel 映射 | `ScreenshotLayout` 的坐标是 Flutter logical pixels，最终裁剪和标注导出是物理像素 |
@@ -1375,7 +1375,7 @@ lib/features/capture/capture_page.dart
 
 ## 10. 截图 AI 与对话侧栏
 
-截图工具栏的三个 AI 操作都会先调用 `ScreenshotExporter.renderPng()`，把当前选区和矩形、箭头、文字标注合成为最终 PNG，再发送给 AI：
+截图工具栏的四个 AI 操作都会先调用 `ScreenshotExporter.renderPng()`，把当前选区和矩形、箭头、文字标注合成为最终 PNG，再发送给 AI：
 
 ```text
 截图选区 + 标注
@@ -1386,7 +1386,7 @@ AiImageAttachment(image/png)
       ↓
 HaxAiController
       ↓
-plume_ai_chat / DeepSeek SSE
+plume_ai_chat / Chat Completions 或 Anthropic Messages SSE
 ```
 
 AI Host 代码位于：
@@ -1399,13 +1399,22 @@ lib/features/ai/
 └── views/
 ```
 
-通用对话能力完整复用 `packages/plume_ai_chat`，包括 reasoning、流式 Markdown、Stop、会话历史、图片输入和 follow-up suggestions。普通追问只发送文字，不会重复上传上一张截图；新的截图操作会新建视觉会话。
+通用对话能力完整复用 `packages/plume_ai_chat`，包括 reasoning、流式 Markdown、Stop、会话历史、图片输入和 follow-up suggestions。同一窗口的文字追问会把已提交历史（含原截图）随请求重新发送，不需要用户再次截图，但仍会产生图片输入用量。截图操作专属提示词只用于首轮；新截图、手动新会话或切换接口会清空当前上下文。关闭窗口不保留历史。
 
 截图 Action 与提示词的对应关系在 `lib/features/ai/services/hax_ai_prompts.dart`，**新增动作要同时改三处**：`HaxAiAction`（enum + label）、`HaxAiPrompts.forAction()`、`HaxAiController._promptFor()`，工具条按钮另加 `CaptureToolbar.onXxx`。
 
 聊天区的 Markdown 与代码块渲染在 `lib/features/ai/views/widgets/chat_bubble.dart`（`ChatBubble` + `CodeBlock`）。代码块头部右上角有复制按钮（复制围栏里的原始文本，不含语言标识），用 `Clipboard.setData`；「提取文字」的提示词要求模型只吐一个代码块，两者配合起来用户点一下就能拿走全文。**改代码块头部布局时不要把复制按钮挤掉**，它是这个动作唯一的出口。
 
-AI 窗口是截图子进程中的普通页面，不新增第二个原生窗口。标题栏支持拖动，右上角关闭按钮结束当前截图进程。API Key 保存到 `shared_preferences`，key 为 `hax_shot.deepseek_api_key`。
+AI 窗口是截图子进程中的普通页面，不新增第二个原生窗口。标题栏支持拖动，右上角关闭按钮结束当前截图进程。默认 DeepSeek Key 保留在 `hax_shot.deepseek_api_key`；自定义协议、Base URL、模型、Key 和图片能力以独立配置保存在 `shared_preferences`，只在同一规范化地址、同一协议下复用已保存的 Key；换地址或协议须重新输入。自定义接口接受 HTTPS 或本机 HTTP，不跟随重定向；没有开启图片能力时，含图请求必须在联网前拒绝。托盘设置只影响新开的截图进程，窗口内保存会立即开启新会话。
+
+#### 自定义接口回归
+
+- 同一窗口：用不含隐私的截图做「提取文字」，再问「翻译第二段」，确认追问拿到原图和上一轮回答，
+  但不受首轮「只输出原文」的格式限制。
+- 切换接口：用另一个接口和它的 Key 保存；旧会话应清空，新请求不得带旧图、旧聊天或旧 Key。
+- 关闭图片输入能力后再发截图：应显示提示，不发网络请求。
+- 真实验证使用 README 列出的千帆 DeepSeek 与 GLM Coding Plan，分别走两种协议。使用合成图，
+  不记录真实截图、Key 或网关返回的原始错误。默认卡片「测试连接」只测试 DeepSeek。
 
 #### API Key 的入口与测试连接
 
@@ -1413,10 +1422,10 @@ API Key 以前只能在 AI 面板里配，首次使用根本发现不了。现�
 `ApiKeyCard`（`lib/features/ai/views/widgets/ai_sidebar_settings.dart`）：
 
 ```text
-首次启动欢迎页        卡片第三行说明「AI 功能需要 DeepSeek API Key」，
+首次启动欢迎页        卡片第三行说明「AI 功能需要配置 API Key」，
                       主按钮「配置 API Key」→ 设置的「AI 功能」页（SettingsTab.ai）
 托盘「设置 → AI 功能」 托盘宿主进程：直接读写 HaxAiSettingsStore，
-                      偏好读写各带 2 秒超时（宿主常驻，坏掉的偏好域不能把它卡住）
+                      偏好读写设有 2 秒等待上限；自定义连接读失败可重试，写超时不代表底层写入取消
 AI 面板的设置按钮      截图子进程：经 HaxAiController 更新服务状态
 ```
 
@@ -1496,16 +1505,14 @@ AI 面板的设置按钮      截图子进程：经 HaxAiController 更新服务
 
 - AI 必须吃 `ScreenshotExporter.renderPng()` 的最终 PNG：**不能重新截图、不能绕过标注、
   不能单独裁剪原图**；
-- 新的截图 Action（提取文字/翻译/解释/深入理解）会**新建视觉会话**（清空旧会话）；同一轮里的普通
-  追问只发文字，不重复上传截图；
+- 新的截图 Action（提取文字/翻译/解释/深入理解）会**新建视觉会话**（清空旧会话）；同一窗口的追问提交后，会把原截图和已有问答随请求一起发送；
 - **AI 会话只活在当前截图进程里**，不做历史会话持久化——进程退出即丢；
-- 凭据由 Host 用 `shared_preferences` 存（`hax_shot.deepseek_api_key`），
-  `packages/plume_ai_chat` 不负责保存，只从 Host 的 callback 读；
+- 默认 DeepSeek 与自定义接口的凭据由 Host 分开保存；`packages/plume_ai_chat` 只使用 Host 传入的凭据；
 - 不要再实现第二套 AI 请求 / 流式状态管理，通用对话能力全在 `packages/plume_ai_chat`
   （会话历史、HTTP/SSE、reasoning、流式预览、Stop、follow-up suggestions）；
 - 网络请求最长等 60 秒，用户可以用输入框的 Stop 取消当前生成；
 - 本地验证：`cd packages/plume_ai_chat && fvm flutter test`，真实请求需要在设置页配
-  DeepSeek API Key。
+  对应接口的 API Key。
 
 ## 11. 图标更换流程
 
