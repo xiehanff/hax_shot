@@ -18,12 +18,13 @@ class DeepSeekBackend implements AiBackend {
     required FutureOr<String> Function() apiKeyProvider,
     http.Client? httpClient,
     this.model = defaultModel,
-    this.endpoint = 'https://api.deepseek.com/v1',
+    this.endpoint = defaultEndpoint,
     this.reasoningEffort = 'low',
   }) : _apiKeyProvider = apiKeyProvider,
        _httpClient = httpClient;
 
   static const String defaultModel = 'deepseek-flash';
+  static const String defaultEndpoint = 'https://api.deepseek.com/v1';
 
   final FutureOr<String> Function() _apiKeyProvider;
   final http.Client? _httpClient;

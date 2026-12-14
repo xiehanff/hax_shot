@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:plume_ai_chat/plume_ai_chat.dart' show DeepSeekBackend;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/hax_ai_connection.dart';
@@ -38,6 +39,25 @@ class HaxAiSettingsStore {
     } on FormatException {
       return null;
     } on TypeError {
+      return null;
+    }
+  }
+
+  Future<HaxAiConnection?> loadEditableConnection() async =>
+      await loadCustomConnection() ?? legacyConnection(await loadApiKey());
+
+  // Surface a saved legacy route as ordinary editable configuration. Don't
+  // persist a migration just by opening settings.
+  static HaxAiConnection? legacyConnection(String savedKey) {
+    if (savedKey.trim().isEmpty) return null;
+    try {
+      return HaxAiConnection.custom(
+        baseUrl: DeepSeekBackend.defaultEndpoint,
+        model: DeepSeekBackend.defaultModel,
+        apiKey: savedKey,
+        supportsImages: true,
+      );
+    } on FormatException {
       return null;
     }
   }

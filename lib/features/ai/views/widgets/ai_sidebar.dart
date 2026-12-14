@@ -47,23 +47,21 @@ class _AiSidebarContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (controller.mode == HaxAiSidebarMode.settings) {
-      final connection = controller.customConnection;
+      final connection = controller.editableConnection;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _AiTitleBar(onClose: onClose),
           AiSidebarSettingsHeader(onBack: controller.showConversation),
           Expanded(
-            child: AiSidebarSettingsList(
-              apiKeyController: controller.apiKeyController,
-              onApiKeyChanged: controller.onApiKeyChanged,
-              onSaveApiKey: controller.saveApiKey,
-              usingCustomConnection: connection != null,
-              customConnectionCard: AiCustomConnectionCard(
-                connection: connection,
-                onSave: controller.saveCustomConnection,
-                onReset: () => controller.saveCustomConnection(null),
-              ),
+            child: ListView(
+              padding: const EdgeInsets.only(bottom: 18),
+              children: [
+                AiCustomConnectionCard(
+                  connection: connection,
+                  onSave: controller.saveCustomConnection,
+                ),
+              ],
             ),
           ),
         ],

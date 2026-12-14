@@ -67,7 +67,7 @@ class HaxAiController extends GetxController {
   HaxAiSidebarMode get mode => _mode;
   bool _savingConnection = false;
 
-  HaxAiConnection? get customConnection => _service.customConnection;
+  HaxAiConnection? get editableConnection => _service.editableConnection;
   bool get hasActiveKey => _service.hasActiveKey;
   bool get isLoading =>
       _state.loading || _savingConnection || chatController.isGenerating;

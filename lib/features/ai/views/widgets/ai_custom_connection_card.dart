@@ -11,7 +11,6 @@ class AiCustomConnectionCard extends StatefulWidget {
     super.key,
     required this.connection,
     required this.onSave,
-    required this.onReset,
     this.margin = const EdgeInsets.fromLTRB(14, 0, 14, 12),
     this.backgroundColor = AppColors.fillSubtle,
     this.borderColor = AppColors.borderSoft,
@@ -22,7 +21,6 @@ class AiCustomConnectionCard extends StatefulWidget {
   final Color backgroundColor;
   final Color borderColor;
   final Future<void> Function(HaxAiConnection connection) onSave;
-  final Future<void> Function() onReset;
 
   @override
   State<AiCustomConnectionCard> createState() => _AiCustomConnectionCardState();
@@ -60,35 +58,31 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
     super.dispose();
   }
 
-  Future<void> _apply({required bool reset}) async {
+  Future<void> _apply() async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (reset) {
-        await widget.onReset();
-      } else {
-        await widget.onSave(
-          HaxAiConnection.custom(
-            baseUrl: _baseUrl.text,
-            model: _model.text,
-            apiKey: _key.text,
-            supportsImages: _vision,
-            protocol: _protocol,
-            previous: widget.connection,
-          ),
-        );
-      }
+      await widget.onSave(
+        HaxAiConnection.custom(
+          baseUrl: _baseUrl.text,
+          model: _model.text,
+          apiKey: _key.text,
+          supportsImages: _vision,
+          protocol: _protocol,
+          previous: widget.connection,
+        ),
+      );
       if (!mounted) return;
       _key.clear();
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          SnackBar(
+          const SnackBar(
             behavior: SnackBarBehavior.floating,
-            content: Text(reset ? '已切回 DeepSeek' : '自定义接口已保存'),
+            content: Text('模型设置已保存'),
           ),
         );
     } on FormatException catch (error) {
@@ -140,10 +134,10 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
       ),
       child: ExpansionTile(
         key: ValueKey((connection != null, connection?.protocol)),
-        initiallyExpanded: connection != null,
+        initiallyExpanded: true,
         shape: const Border(),
         collapsedShape: const Border(),
-        title: const Text('自定义接口'),
+        title: const Text('模型设置'),
         subtitle: Text(
           connection != null
               ? '正在使用 ${connection.model}'
@@ -154,10 +148,15 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
         childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
         expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const Padding(
+            padding: EdgeInsets.only(top: 4, bottom: 6),
+            child: Text('接口协议'),
+          ),
           DropdownButtonFormField<HaxAiProtocol>(
+            isExpanded: true,
             initialValue: _protocol,
             decoration: const InputDecoration(
-              labelText: '接口协议',
+              hintText: '选择接口协议',
               border: OutlineInputBorder(),
               isDense: true,
             ),
@@ -217,14 +216,9 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
             runSpacing: 8,
             children: [
               FilledButton(
-                onPressed: _busy ? null : () => _apply(reset: false),
+                onPressed: _busy ? null : _apply,
                 child: Text(_busy ? '保存中…' : '保存并使用'),
               ),
-              if (connection != null)
-                OutlinedButton(
-                  onPressed: _busy ? null : () => _apply(reset: true),
-                  child: const Text('切回 DeepSeek'),
-                ),
             ],
           ),
         ],

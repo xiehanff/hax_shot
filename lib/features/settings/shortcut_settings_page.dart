@@ -8,7 +8,6 @@ import '../../hax_colors.dart';
 import '../ai/models/hax_ai_connection.dart';
 import '../ai/services/hax_ai_settings_store.dart';
 import '../ai/views/widgets/ai_custom_connection_card.dart';
-import '../ai/views/widgets/ai_sidebar_settings.dart';
 import '../window/panel_chrome.dart';
 import '../window/rounded_window.dart';
 import 'autostart_service.dart';
@@ -67,7 +66,6 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   bool _customAiConnectionLoadFailed = false;
   static Future<void>? _pendingCustomAiWrite;
   final HaxAiSettingsStore _aiSettingsStore = HaxAiSettingsStore();
-  final TextEditingController _apiKeyController = TextEditingController();
 
   /// 偏好读写上限：坏掉的偏好层会让 SharedPreferences 永远不返回（原因见
   /// docs/development-guide.md 6.6），托盘宿主常驻，设置页不能因此一直卡着。
@@ -80,13 +78,11 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     unawaited(_loadBinding());
     unawaited(_loadAutoLaunch());
     unawaited(_loadAiConnection());
-    unawaited(_loadApiKey());
   }
 
   @override
   void dispose() {
     _recordFocusNode.dispose();
-    _apiKeyController.dispose();
     super.dispose();
   }
 
@@ -106,7 +102,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
             // Reload the persisted profile even if the earlier write failed.
           }
         }
-        return _aiSettingsStore.loadCustomConnection();
+        return _aiSettingsStore.loadEditableConnection();
       })().timeout(_preferenceTimeout);
       if (mounted) {
         setState(() {
@@ -131,33 +127,6 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
         .whenComplete(() => _pendingCustomAiWrite = null);
     _pendingCustomAiWrite = pending;
     await pending.timeout(_preferenceTimeout);
-  }
-
-  Future<void> _loadApiKey() async {
-    try {
-      final String apiKey = await _aiSettingsStore.loadApiKey().timeout(
-        _preferenceTimeout,
-      );
-      if (!mounted) return;
-      // 用户在异步加载完成前若已手动输入，不要覆盖用户输入。
-      if (_apiKeyController.text.isEmpty) {
-        _apiKeyController.text = apiKey;
-      }
-    } on Object catch (error) {
-      // 读不到就当还没配置：输入框留空，用户重新填一次即可。
-      debugPrint('读取 DeepSeek API Key 失败：$error');
-    }
-  }
-
-  /// [ApiKeyCard] 的保存回调；失败（含超时）抛出去，原因由卡片显示。
-  Future<void> _saveApiKey() async {
-    try {
-      await _aiSettingsStore
-          .saveApiKey(_apiKeyController.text)
-          .timeout(_preferenceTimeout);
-    } on TimeoutException {
-      throw StateError('偏好设置 ${_preferenceTimeout.inSeconds} 秒内没有响应');
-    }
   }
 
   Future<void> _loadBinding() async {
@@ -512,42 +481,42 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
   Widget build(BuildContext context) {
     final accented = haxAccentTheme(Theme.of(context));
     return Theme(
-      data: accented,
+      data: accented.copyWith(
+        textTheme: accented.textTheme.apply(fontSizeFactor: 0.93),
+      ),
       child: KeyboardListener(
         focusNode: _recordFocusNode,
         onKeyEvent: _onShortcutKeyEvent,
         child: RoundedWindow(
           child: Scaffold(
             backgroundColor: PanelColors.bg,
-            body: PanelAmbientBackdrop(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  PanelHeader(
-                    height: 56,
-                    title: '设置',
-                    center: _SettingsSegmentedControl(
-                      activeTab: _activeTab,
-                      onChanged: _selectTab,
-                    ),
-                    onClose: widget.onClose,
+            body: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                PanelHeader(
+                  height: 56,
+                  title: '设置',
+                  center: _SettingsSegmentedControl(
+                    activeTab: _activeTab,
+                    onChanged: _selectTab,
                   ),
-                  const SizedBox(
-                    height: 1,
-                    child: ColoredBox(color: PanelColors.hairline),
+                  onClose: widget.onClose,
+                ),
+                const SizedBox(
+                  height: 1,
+                  child: ColoredBox(color: PanelColors.hairline),
+                ),
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 160),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    child: _activeTab == SettingsTab.general
+                        ? _buildGeneralTab()
+                        : _buildAiTab(),
                   ),
-                  Expanded(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 160),
-                      switchInCurve: Curves.easeOut,
-                      switchOutCurve: Curves.easeIn,
-                      child: _activeTab == SettingsTab.general
-                          ? _buildGeneralTab()
-                          : _buildAiTab(),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -658,7 +627,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
                                   '请按下新的组合键…',
                                   style: TextStyle(
                                     color: PanelColors.accentText,
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
@@ -771,8 +740,7 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
     );
   }
 
-  /// 「AI 功能」页和 AI 面板里的设置共用相同设置卡片，
-  /// 测试连接、保存 toast、获取 Key 的入口在两边行为一致。
+  /// 「AI 功能」页和 AI 面板共用同一个模型设置表单。
   Widget _buildAiTab() {
     final connection = _customAiConnection;
     return SingleChildScrollView(
@@ -782,47 +750,34 @@ class _ShortcutSettingsPageState extends State<ShortcutSettingsPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const Text(
-            '截图 AI 默认使用 DeepSeek。也可以配置支持图片输入的自定义模型，供新开的 AI 窗口使用。',
+            '配置供新开的 AI 窗口使用的模型。要分析截图，请选支持图片输入的模型。',
             style: PanelText.body,
           ),
           const SizedBox(height: 14),
-          AiSidebarSettingsList(
-            apiKeyController: _apiKeyController,
-            onSaveApiKey: _saveApiKey,
-            usingCustomConnection: connection != null,
-            customConnectionCard: _customAiConnectionLoaded
-                ? AiCustomConnectionCard(
-                    connection: connection,
-                    margin: const EdgeInsets.only(bottom: 12),
-                    backgroundColor: PanelColors.card,
-                    borderColor: PanelColors.cardBorder,
-                    onSave: _saveAiConnection,
-                    onReset: () => _saveAiConnection(null),
-                  )
-                : Padding(
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: _customAiConnectionLoadFailed
-                        ? Row(
-                            children: [
-                              const Expanded(
-                                child: Text(
-                                  '无法读取自定义接口设置',
-                                  style: PanelText.body,
-                                ),
-                              ),
-                              TextButton(
-                                onPressed: _loadAiConnection,
-                                child: const Text('重试'),
-                              ),
-                            ],
-                          )
-                        : const Text('正在读取自定义接口设置…', style: PanelText.body),
-                  ),
-            shrinkWrap: true,
-            cardMargin: const EdgeInsets.only(bottom: 12),
-            cardColor: PanelColors.card,
-            cardBorderColor: PanelColors.cardBorder,
-          ),
+          _customAiConnectionLoaded
+              ? AiCustomConnectionCard(
+                  connection: connection,
+                  margin: const EdgeInsets.only(bottom: 12),
+                  backgroundColor: PanelColors.card,
+                  borderColor: PanelColors.cardBorder,
+                  onSave: _saveAiConnection,
+                )
+              : Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: _customAiConnectionLoadFailed
+                      ? Row(
+                          children: [
+                            const Expanded(
+                              child: Text('无法读取自定义接口设置', style: PanelText.body),
+                            ),
+                            TextButton(
+                              onPressed: _loadAiConnection,
+                              child: const Text('重试'),
+                            ),
+                          ],
+                        )
+                      : const Text('正在读取自定义接口设置…', style: PanelText.body),
+                ),
         ],
       ),
     );
@@ -910,7 +865,7 @@ class _SegmentedItemState extends State<_SegmentedItem> {
             widget.label,
             style: TextStyle(
               color: widget.selected ? PanelColors.title : PanelColors.muted,
-              fontSize: 12.5,
+              fontSize: 12,
               fontWeight: widget.selected ? FontWeight.w600 : FontWeight.w500,
               height: 1.2,
             ),

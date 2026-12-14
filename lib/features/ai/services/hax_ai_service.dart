@@ -28,6 +28,8 @@ class HaxAiService {
 
   HaxAiState get state => _state;
   HaxAiConnection? get customConnection => _customConnection;
+  HaxAiConnection? get editableConnection =>
+      _customConnection ?? HaxAiSettingsStore.legacyConnection(_apiKey);
   bool get hasActiveKey => (_customConnection?.apiKey ?? _apiKey).isNotEmpty;
 
   /// 初始化凭据。缓存 Future，避免宿主重复初始化时发生竞态。

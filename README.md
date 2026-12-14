@@ -30,9 +30,8 @@
 3. macOS 第一次会弹“屏幕录制”授权：点“打开系统设置”→ 勾选 HaxShot → 回到菜单栏
    再点一次“立即截屏”。**没授权之前不会铺满全屏**，只会弹一个说明用的小窗口，随时可以关掉；
 4. 画面冻住后拖拽框选，选完可以标注、复制、保存或交给 AI；`Esc` 取消；
-5. 想用截图 AI：点欢迎页「配置 API Key」，或打开托盘 **设置 → AI 功能**。默认用 DeepSeek，
-   填 Key 后可先点「测试连接」再保存。也可以在「自定义接口」选择 OpenAI Chat Completions
-   或 Anthropic Messages，填写 Base URL、模型 ID 和该接口的 Key。截图需要模型支持图片输入。
+5. 想用截图 AI：点欢迎页「配置 API Key」，或打开托盘 **设置 → AI 功能**，选择接口协议、
+   填写 Base URL、模型 ID 和该接口的 Key。截图需要模型支持图片输入。
 
 默认快捷键：
 
@@ -47,7 +46,7 @@
 
 ### 自定义 AI 接口（v1.9.0 起）
 
-在 **设置 → AI 功能 → 自定义接口** 填入以下任一组合，再填该服务的 API Key。使用截图时，
+在 **设置 → AI 功能 → 模型设置** 填入以下任一组合，再填该服务的 API Key。使用截图时，
 确认模型支持图片输入，并打开「此模型支持图片输入」。
 
 | 提供商 | 接口协议 | Base URL | 模型 ID |
@@ -55,9 +54,9 @@
 | 百度千帆 | OpenAI Chat Completions | `https://qianfan.baidubce.com/v2/tokenplan/personal` | `deepseek-v4.1-flash-1017` |
 | 智谱 GLM Coding Plan | Anthropic Messages | `https://open.bigmodel.cn/api/anthropic` | `glm-5.4` |
 
-Base URL 不用加 `/chat/completions` 或 `/v1/messages`。默认 DeepSeek 的「测试连接」不测试自定义接口；
-保存后可以用一张不含敏感信息的截图试问。不需要安装 Pi，HaxShot 也不会从 Pi 导入 Key。
+Base URL 不用加 `/chat/completions` 或 `/v1/messages`。保存后可以用一张不含敏感信息的截图试问。不需要安装 Pi，HaxShot 也不会从 Pi 导入 Key。
 只改模型 ID 或图片开关时，地址和协议不变就可以留空 API Key，沿用原 Key。
+当前只保存一套模型配置，换模型时在同一张表单里编辑并保存。
 
 同一个 AI 窗口里，先提取文字，再问「翻译第二段」即可。追问会把原截图和已有问答一并发送给所选
 服务，可能再次计入图片用量。换接口会开新对话，关闭窗口不保留历史。

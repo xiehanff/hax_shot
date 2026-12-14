@@ -70,4 +70,32 @@ void main() {
     expect(controller.hasActiveKey, isFalse);
     expect(find.text('输入消息开始对话'), findsNothing);
   });
+
+  testWidgets('模型设置用独立协议标签，不展示固定服务商卡片', (tester) async {
+    final controller = await pumpAiPage(
+      tester,
+      preferences: {'hax_shot.deepseek_api_key': 'mock-legacy-key'},
+    );
+    controller.showSettings();
+    await tester.pumpAndSettle();
+
+    final label = find.text('接口协议');
+    final dropdown = find.byWidgetPredicate(
+      (w) => w is DropdownButtonFormField,
+    );
+    expect(label, findsOneWidget);
+    expect(dropdown, findsOneWidget);
+    expect(
+      tester.getBottomLeft(label).dy,
+      lessThan(tester.getTopLeft(dropdown).dy),
+    );
+    expect(find.text('DeepSeek API Key'), findsNothing);
+    expect(find.text('当前 AI 模型'), findsNothing);
+    expect(find.text('mock-legacy-key'), findsNothing);
+    expect(
+      controller.editableConnection?.baseUrl,
+      'https://api.deepseek.com/v1',
+    );
+    expect(await HaxAiSettingsStore().loadCustomConnection(), isNull);
+  });
 }

@@ -46,101 +46,99 @@ class FirstRunGuide extends StatelessWidget {
     return RoundedWindow(
       child: Scaffold(
         backgroundColor: PanelColors.bg,
-        body: PanelAmbientBackdrop(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              // 标题在下面的开场区，顶部条只留拖拽区和关闭按钮。
-              PanelHeader(height: 48, onClose: onClose),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(22, 2, 22, 22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const Center(child: _AppHeroBadge()),
-                      const SizedBox(height: 14),
-                      const Text(
-                        'HaxShot 已在后台运行',
-                        textAlign: TextAlign.center,
-                        style: PanelText.heroTitle,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            // 标题在下面的开场区，顶部条只留拖拽区和关闭按钮。
+            PanelHeader(height: 48, onClose: onClose),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 2, 22, 22),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    const Center(child: _AppHeroBadge()),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'HaxShot 已在后台运行',
+                      textAlign: TextAlign.center,
+                      style: PanelText.heroTitle,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '无主窗口常驻于$trayLocation，随时按下快捷键即可截屏。',
+                      textAlign: TextAlign.center,
+                      style: PanelText.body,
+                    ),
+                    const SizedBox(height: 20),
+                    PanelCard(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 15,
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '无主窗口常驻于$trayLocation，随时按下快捷键即可截屏。',
-                        textAlign: TextAlign.center,
-                        style: PanelText.body,
-                      ),
-                      const SizedBox(height: 20),
-                      PanelCard(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 15,
-                        ),
-                        child: Column(
-                          children: <Widget>[
-                            PanelFactRow(
-                              icon: Icons.crop_free,
-                              title: '截图快捷键',
-                              detail: shortcutDetail,
-                              trailing: hasShortcut
-                                  ? PanelShortcutKeys(
-                                      label: shortcutLabel,
-                                      compact: true,
-                                    )
-                                  : const PanelStatusPill(label: '未设置'),
-                            ),
-                            const PanelDivider(vertical: 13),
-                            PanelFactRow(
-                              icon: Icons.dock_outlined,
-                              title: '$trayLocation图标',
-                              detail: trayDetail,
-                            ),
-                            const PanelDivider(vertical: 13),
-                            const PanelFactRow(
-                              icon: Icons.auto_awesome_outlined,
-                              title: 'AI 功能需要配置 API Key',
-                              detail: '默认用 DeepSeek，也可以在「AI 功能」中配置支持图片的兼容接口。',
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
+                      child: Column(
                         children: <Widget>[
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: onClose,
-                              style: PanelButtons.secondary,
-                              child: const Text('知道了'),
-                            ),
+                          PanelFactRow(
+                            icon: Icons.crop_free,
+                            title: '截图快捷键',
+                            detail: shortcutDetail,
+                            trailing: hasShortcut
+                                ? PanelShortcutKeys(
+                                    label: shortcutLabel,
+                                    compact: true,
+                                  )
+                                : const PanelStatusPill(label: '未设置'),
                           ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: FilledButton.icon(
-                              onPressed: onOpenSettings,
-                              style: PanelButtons.primary,
-                              icon: const Icon(Icons.key_outlined, size: 16),
-                              label: const Text('配置 API Key'),
-                            ),
+                          const PanelDivider(vertical: 13),
+                          PanelFactRow(
+                            icon: Icons.dock_outlined,
+                            title: '$trayLocation图标',
+                            detail: trayDetail,
+                          ),
+                          const PanelDivider(vertical: 13),
+                          const PanelFactRow(
+                            icon: Icons.auto_awesome_outlined,
+                            title: 'AI 功能需要配置 API Key',
+                            detail: '在「AI 功能」中配置支持图片输入的模型接口。',
                           ),
                         ],
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: onClose,
+                            style: PanelButtons.secondary,
+                            child: const Text('知道了'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          flex: 2,
+                          child: FilledButton.icon(
+                            onPressed: onOpenSettings,
+                            style: PanelButtons.primary,
+                            icon: const Icon(Icons.key_outlined, size: 16),
+                            label: const Text('配置 API Key'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-/// 欢迎页居中的应用图标徽标：柔和灰蓝外光 + 细描边圆角底。
+/// 欢迎页居中的应用图标徽标：细描边圆角底。
 class _AppHeroBadge extends StatelessWidget {
   const _AppHeroBadge();
 

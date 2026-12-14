@@ -6,7 +6,7 @@ import '../../hax_colors.dart';
 /// 托盘宿主 / 捕获进程里这些“临时小窗口”（欢迎页、设置页、授权引导）共用的视觉语言。
 ///
 /// 风格目标：克制、精致的现代桌面暗色系。深邃石墨底色 + 1px 细腻描边卡片 + 灰蓝强调，
-/// 靠层级留白、柔和顶部环境光与等宽键帽细节区分层次，不用重阴影和杂乱色块。
+/// 用纯色、留白和细描边区分层次。
 ///
 /// **源头是 `lib/hax_colors.dart`**：`accent` / `accentText` / `title` / `success` /
 /// `danger` 直接引用那里的常量，半透明的 `accentSoft` / `accentBorder` 等由源头派生。
@@ -61,7 +61,7 @@ abstract final class PanelColors {
 abstract final class PanelText {
   static const headerTitle = TextStyle(
     color: PanelColors.title,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: FontWeight.w600,
     height: 1.2,
     letterSpacing: -0.1,
@@ -70,7 +70,7 @@ abstract final class PanelText {
   /// 居中大标题（欢迎页开场版式）。
   static const heroTitle = TextStyle(
     color: PanelColors.title,
-    fontSize: 19,
+    fontSize: 17,
     fontWeight: FontWeight.w700,
     height: 1.25,
     letterSpacing: -0.3,
@@ -78,20 +78,20 @@ abstract final class PanelText {
 
   static const sectionTitle = TextStyle(
     color: PanelColors.title,
-    fontSize: 13.5,
+    fontSize: 12.5,
     fontWeight: FontWeight.w600,
     height: 1.3,
   );
 
   static const body = TextStyle(
     color: PanelColors.body,
-    fontSize: 12.5,
+    fontSize: 12,
     height: 1.55,
   );
 
   static const factTitle = TextStyle(
     color: PanelColors.title,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: FontWeight.w600,
     height: 1.35,
   );
@@ -117,7 +117,7 @@ abstract final class PanelButtons {
     minimumSize: const Size(0, 38),
     padding: const EdgeInsets.symmetric(horizontal: 18),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
   );
 
   static final secondary = OutlinedButton.styleFrom(
@@ -127,7 +127,7 @@ abstract final class PanelButtons {
     padding: const EdgeInsets.symmetric(horizontal: 16),
     side: const BorderSide(color: PanelColors.cardBorder),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
   );
 
   static final ghost = TextButton.styleFrom(
@@ -135,34 +135,8 @@ abstract final class PanelButtons {
     minimumSize: const Size(0, 38),
     padding: const EdgeInsets.symmetric(horizontal: 12),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500),
+    textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
   );
-}
-
-/// 面板顶部的柔和灰蓝环境光：在纯暗底色上增加一点精致的层次感，不干扰文字对比度。
-class PanelAmbientBackdrop extends StatelessWidget {
-  const PanelAmbientBackdrop({required this.child, super.key});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: PanelColors.bg,
-        gradient: RadialGradient(
-          center: const Alignment(0, -1.15),
-          radius: 1.15,
-          colors: <Color>[
-            haxAccent.withValues(alpha: 0.11),
-            PanelColors.bg,
-          ],
-          stops: const <double>[0.0, 0.72],
-        ),
-      ),
-      child: child,
-    );
-  }
 }
 
 /// 面板顶部条：整条可拖动（窗口没有原生标题栏）。
@@ -206,7 +180,7 @@ class PanelHeader extends StatelessWidget {
           ),
           Positioned.fill(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.only(left: 16, right: 24),
               child: Row(
                 children: <Widget>[
                   Expanded(
@@ -235,9 +209,7 @@ class PanelHeader extends StatelessWidget {
             ),
           ),
           if (centerWidget != null)
-            Positioned.fill(
-              child: Center(child: centerWidget),
-            ),
+            Positioned.fill(child: Center(child: centerWidget)),
         ],
       ),
     );

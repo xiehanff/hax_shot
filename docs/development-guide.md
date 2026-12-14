@@ -47,8 +47,7 @@ HaxShot 是一个 **tray-only** 应用：普通进程没有主应用窗口，只
 “设置”会临时显示一个设置窗口，而不是打开外部控制中心。设置窗口与欢迎页共用 `panel_chrome.dart` 视觉（顶部可拖拽分段栏 + 统一描边卡片），展示当前快捷键键帽，点击“录制”后聚焦键盘录制区域，按下带修饰键的组合键立即保存，按 `Esc` 取消录制；未录制时在「通用」页按 `Esc` 可关闭窗口。关闭设置窗口后，宿主仍回到纯托盘状态。
 
 设置页分「通用」「AI 功能」两页（`ShortcutSettingsPage`，窗口 500×460）：「通用」是快捷键与
-开机自启动；「AI 功能」可配置默认 DeepSeek 或自定义接口，和 AI 面板里的设置
-共用同一张 `ApiKeyCard`（入口与行为见 §10）。
+开机自启动；「AI 功能」和 AI 面板共用一张模型设置表单（入口与行为见 §10）。
 
 截图流程是：
 
@@ -1414,34 +1413,17 @@ AI 窗口是截图子进程中的普通页面，不新增第二个原生窗口�
 - 切换接口：用另一个接口和它的 Key 保存；旧会话应清空，新请求不得带旧图、旧聊天或旧 Key。
 - 关闭图片输入能力后再发截图：应显示提示，不发网络请求。
 - 真实验证使用 README 列出的千帆 DeepSeek 与 GLM Coding Plan，分别走两种协议。使用合成图，
-  不记录真实截图、Key 或网关返回的原始错误。默认卡片「测试连接」只测试 DeepSeek。
+  不记录真实截图、Key 或网关返回的原始错误。
 
-#### API Key 的入口与测试连接
+#### 模型设置入口
 
-API Key 以前只能在 AI 面板里配，首次使用根本发现不了。现在有三个入口，后两个共用同一张
-`ApiKeyCard`（`lib/features/ai/views/widgets/ai_sidebar_settings.dart`）：
+欢迎页的「配置 API Key」按钮打开托盘的「AI 功能」页；托盘与聊天窗口共用
+`AiCustomConnectionCard`。页面只显示当前加载的协议与模型，不按服务商品牌分卡。
+旧版已保存的凭据仍可用：只把它对应的接口放进同一表单，打开设置不会自动改写凭据；
+用户保存后才写入自定义配置。无论哪种来源，都只对同一地址和协议复用已保存的 Key。
 
-```text
-首次启动欢迎页        卡片第三行说明「AI 功能需要配置 API Key」，
-                      主按钮「配置 API Key」→ 设置的「AI 功能」页（SettingsTab.ai）
-托盘「设置 → AI 功能」 托盘宿主进程：直接读写 HaxAiSettingsStore，
-                      偏好读写设有 2 秒等待上限；自定义连接读失败可重试，写超时不代表底层写入取消
-AI 面板的设置按钮      截图子进程：经 HaxAiController 更新服务状态
-```
-
-`ApiKeyCard` 的两条约束：
-
-- **保存成功用 toast**（`SnackBar`，floating）。保存失败不弹 toast，原因显示在按钮下方；
-- **「测试连接」调 `DeepSeekConnectivity.probe()`**（`lib/features/ai/services/deepseek_connectivity.dart`）：
-  走和真实对话相同的 `DeepSeekBackend`（同端点、同模型）发一条 `ping`（`maxOutputTokens: 1`），
-  收到第一个流事件就算通，随即关闭 `http.Client` 并取消订阅，所以 token 消耗可以忽略；
-  20 秒没等到按超时处理。不要改成只打 `/models`——那证明不了「这个 Key 能用这个模型」。
-  结果显示在按钮下方（成功翡翠绿写耗时、失败偏红写原因，原因可能较长所以不用 toast），
-  输入框一有变化就清掉（并递增代数避免旧请求结果回写）。
-
-测试用的是**输入框当前的值**，可以先测再保存。`probe` 显式创建独立 `http.Client` 并在
-`finally` 先 `close()` 再取消 `StreamIterator`，避免 `async*` 生成器卡在 60s `send()` 时
-阻塞 20s 超时路径或在常驻托盘宿主里残留挂起连接。
+「接口协议」是下拉框上方的独立标签，不依赖会被展开区域裁掉的悬浮标签。
+托盘偏好读写设有 2 秒等待上限；读失败可重试，写超时不代表底层写入取消。
 
 ### 欢迎页 / 设置页 / 授权引导的面板视觉
 
@@ -1455,7 +1437,8 @@ AI 面板的设置按钮      截图子进程：经 HaxAiController 更新服务
            授权引导 560×480（内容实测 474pt，400 高会把底部“重置授权记录”说明藏到滚动区外）
            尺寸分别在 lib/app.dart 的 _presentFirstRunGuide / _openShortcutSettings / _openPermissionGuide，
            以及 lib/main.dart 的捕获模式 WindowOptions 里，改一处要同步另一处
-底色       PanelColors.bg = #0F1318 + 顶部柔和灰蓝环境光（PanelAmbientBackdrop）
+底色       PanelColors.bg = #0F1318（纯色，无顶部渐变）
+关闭按钮   PanelHeader 右内边距 24px；聊天窗口保留自己的标题栏和字号。
            卡片 PanelColors.card = #161B22 + 1px 描边（#242C36）
 强调色     PanelColors.accent = haxAccent（灰蓝），成功态 haxSuccess（#6BC99A）
 顶部条     PanelHeader：整条 DragToMoveArea 可拖；传 icon/title 是“徽标 + 标题”头部，
