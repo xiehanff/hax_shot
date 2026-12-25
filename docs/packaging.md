@@ -288,8 +288,8 @@ scripts/run_macos_debug.sh            # 构建 debug、用本地证书重签、�
    「打开系统设置」→ 在“隐私与安全性 → 屏幕录制”勾选 HaxShot → 回到 app
    → 检测到授权后自动继续截图
 5. 想换快捷键：菜单栏图标 → “设置” → 录制组合键（默认已经是 ⌥⇧Z）
-6. 想用 AI：在「设置 → AI 功能」里填 DeepSeek API Key（首次启动的欢迎页也有入口），
-   可先「测试连接」再保存
+6. 想用 AI：在「设置 → AI 功能」里填写接口协议、Base URL、模型 ID 和 API Key 并保存
+   （首次启动的欢迎页也有入口）；Key 默认掩码显示，可点击眼睛图标查看
 ```
 
 #### 升级后一定要退出旧实例
@@ -592,14 +592,14 @@ tag 必须与 `pubspec.yaml` 的应用版本匹配，但不包含构建号。工
 
 | `pubspec.yaml` | Git tag | Release Assets |
 |---|---|---|
-| `1.9.0+1` | `v1.9.0` | `HaxShot-1.9.0-arm64.dmg`、`HaxShot-1.9.0-windows-x64-setup.exe`、`HaxShot-1.9.0-windows-x64.zip`、`hax-shot_1.9.0+1_amd64.deb`、`hax-shot-1.9.0-1.x86_64.rpm` |
+| `1.9.1+1` | `v1.9.1` | `HaxShot-1.9.1-arm64-unsigned.dmg`、`HaxShot-1.9.1-windows-x64-setup.exe`、`HaxShot-1.9.1-windows-x64.zip`、`hax-shot_1.9.1+1_amd64.deb`、`hax-shot-1.9.1-1.x86_64.rpm` |
 
 其中：
 
-- `1.9.0` 是应用版本，也是 DMG 名字、Windows 两个产物名字和 RPM 的 Version；
-- `+1` 是 DEB 的完整版本（`1.9.0+1`）和 Fedora RPM 的 Release；
+- `1.9.1` 是应用版本，也是 DMG 名字、Windows 两个产物名字和 RPM 的 Version；
+- `+1` 是 DEB 的完整版本（`1.9.1+1`）和 Fedora RPM 的 Release；
 - RPM 在 Fedora 本机构建时会带 `.fc44`，在 CI（Ubuntu 的 rpmbuild）里没有这个发行版后缀；
-- `v1.9.0` 是 GitHub Release 的 tag 和页面名称。
+- `v1.9.1` 是 GitHub Release 的 tag 和页面名称。
 
 ### 3. 发布流程
 

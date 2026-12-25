@@ -55,7 +55,8 @@
 | 智谱 GLM Coding Plan | Anthropic Messages | `https://open.bigmodel.cn/api/anthropic` | `glm-5.4` |
 
 Base URL 不用加 `/chat/completions` 或 `/v1/messages`。保存后可以用一张不含敏感信息的截图试问。不需要安装 Pi，HaxShot 也不会从 Pi 导入 Key。
-只改模型 ID 或图片开关时，地址和协议不变就可以留空 API Key，沿用原 Key。
+保存后再次打开设置时，API Key 会以掩码回显；点击输入框右侧的眼睛图标可切换明文与掩码。
+只改模型 ID 或图片开关时，不需要重新输入 API Key；更换 Base URL 或协议时需填写新接口的 Key。
 当前只保存一套模型配置，换模型时在同一张表单里编辑并保存。
 
 同一个 AI 窗口里，先提取文字，再问「翻译第二段」即可。追问会把原截图和已有问答一并发送给所选

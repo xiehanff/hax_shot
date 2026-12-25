@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hugeicons/hugeicons.dart';
 
 import '../../models/hax_ai_connection.dart';
 import 'ai_colors.dart';
@@ -29,7 +30,8 @@ class AiCustomConnectionCard extends StatefulWidget {
 class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
   late final _baseUrl = TextEditingController(text: widget.connection?.baseUrl);
   late final _model = TextEditingController(text: widget.connection?.model);
-  final _key = TextEditingController();
+  late final _key = TextEditingController(text: widget.connection?.apiKey);
+  bool _obscureKey = true;
   late bool _vision = widget.connection?.supportsImages ?? false;
   late HaxAiProtocol _protocol =
       widget.connection?.protocol ?? HaxAiProtocol.openAiCompletions;
@@ -45,7 +47,8 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
       _model.text = connection?.model ?? '';
       _vision = connection?.supportsImages ?? false;
       _protocol = connection?.protocol ?? HaxAiProtocol.openAiCompletions;
-      _key.clear();
+      _key.text = connection?.apiKey ?? '';
+      _obscureKey = true;
       _error = null;
     }
   }
@@ -76,7 +79,6 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
         ),
       );
       if (!mounted) return;
-      _key.clear();
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
@@ -108,13 +110,28 @@ class _AiCustomConnectionCardState extends State<AiCustomConnectionCard> {
       child: TextField(
         controller: controller,
         enabled: !_busy,
-        obscureText: secret,
+        obscureText: secret && _obscureKey,
         autocorrect: false,
         enableSuggestions: false,
         onChanged: onChanged,
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
+          suffixIcon: secret
+              ? IconButton(
+                  tooltip: _obscureKey ? '显示 API Key' : '隐藏 API Key',
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _obscureKey = !_obscureKey),
+                  icon: HugeIcon(
+                    icon: _obscureKey
+                        ? HugeIcons.strokeRoundedViewOffSlash
+                        : HugeIcons.strokeRoundedView,
+                    size: 20,
+                    strokeWidth: 1.5,
+                  ),
+                )
+              : null,
           border: const OutlineInputBorder(),
           isDense: true,
         ),
